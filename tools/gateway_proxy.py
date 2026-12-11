@@ -9,8 +9,11 @@ header with the real key, which it reads from its own environment and never writ
 Environment:
   GATEWAY_BASE_URL   upstream base URL, for example https://models.example.com/v1
   GATEWAY_API_KEY    the key the upstream expects as a bearer token
+  GATEWAY_COST_FIELD  optional: the name of a JSON field in the response that carries the cost
+                     of a call (for example cost_usd); the proxy then logs a running total
+                     (same as --cost-field)
 
-Usage: python3 tools/gateway_proxy.py [--port 8787]
+Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME]
 
 Standard library only. Streaming responses (server-sent events) are passed through as they
 arrive. Only paths under /v1/ are forwarded. No request or response body is logged.
@@ -18,7 +21,9 @@ arrive. Only paths under /v1/ are forwarded. No request or response body is logg
 import argparse
 import http.client
 import os
+import re
 import sys
+import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -29,9 +34,28 @@ HOP_BY_HOP = {
 }
 
 
-def make_handler(upstream_base, api_key):
+def make_handler(upstream_base, api_key, cost_field=""):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
+    spent = {"total": 0.0, "calls": 0}
+    lock = threading.Lock()
+    cost_pattern = re.compile(r'"%s"\s*:\s*([0-9.eE+-]+)' % re.escape(cost_field)) if cost_field else None
+
+    def note_cost(tail):
+        """Add the cost the upstream reports in the last bytes of a response, if it reports one."""
+        if not cost_pattern:
+            return None
+        found = cost_pattern.findall(tail.decode("utf-8", "replace"))
+        if not found:
+            return None
+        try:
+            value = float(found[-1])
+        except ValueError:
+            return None
+        with lock:
+            spent["total"] += value
+            spent["calls"] += 1
+            return value, spent["total"], spent["calls"]
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "gateway-proxy/1"
@@ -60,12 +84,17 @@ def make_handler(upstream_base, api_key):
                         self.send_header(key, value)
                 self.send_header("Connection", "close")
                 self.end_headers()
+                tail = b""
                 while True:
                     chunk = response.read1(8192) if hasattr(response, "read1") else response.read(8192)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
                     self.wfile.flush()
+                    tail = (tail + chunk)[-4096:]
+                cost = note_cost(tail)
+                if cost:
+                    sys.stderr.write("cost %.6f total %.4f over %d calls\n" % cost)
             except (OSError, http.client.HTTPException) as err:
                 try:
                     self.send_error(502, "upstream error: %s" % type(err).__name__)
@@ -84,13 +113,15 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--cost-field", default=os.environ.get("GATEWAY_COST_FIELD", ""),
+                        help="name of a JSON field in the response that carries the cost of a call; when set, a running total is logged")
     args = parser.parse_args(argv)
     base = os.environ.get("GATEWAY_BASE_URL", "")
     key = os.environ.get("GATEWAY_API_KEY", "")
     if not base or not key:
         print("set GATEWAY_BASE_URL and GATEWAY_API_KEY in the environment", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()

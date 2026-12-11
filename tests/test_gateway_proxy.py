@@ -28,12 +28,12 @@ class Upstream(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            for part in (b"data: one\n\n", b"data: two\n\n"):
+            for part in (b"data: one\n\n", b"data: two\n\n", b'data: {"usage": {}, "cost_usd": 1.5}\n\n'):
                 self.wfile.write(part)
                 self.wfile.flush()
                 time.sleep(0.05)
             return
-        payload = json.dumps({"ok": True}).encode()
+        payload = json.dumps({"ok": True, "cost_usd": 0.25}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -54,10 +54,13 @@ class GatewayProxy(unittest.TestCase):
         base = "http://127.0.0.1:%d/v1" % cls.upstream.server_address[1]
         cls.proxy = serve(gateway.make_handler(base, "real-key"))
         cls.port = cls.proxy.server_address[1]
+        cls.cost_proxy = serve(gateway.make_handler(base, "real-key", "cost_usd"))
+        cls.cost_port = cls.cost_proxy.server_address[1]
 
     @classmethod
     def tearDownClass(cls):
         cls.proxy.shutdown()
+        cls.cost_proxy.shutdown()
         cls.upstream.shutdown()
 
     def post(self, path, headers=None, body=b"{}"):
@@ -68,15 +71,36 @@ class GatewayProxy(unittest.TestCase):
     def test_key_is_replaced_and_body_passes(self):
         response = self.post("/v1/chat/completions", {"Authorization": "Bearer placeholder"}, b'{"a": 1}')
         self.assertEqual(response.status, 200)
-        self.assertEqual(json.loads(response.read()), {"ok": True})
+        self.assertEqual(json.loads(response.read())["ok"], True)
         self.assertEqual(SEEN["auth"], "Bearer real-key")
         self.assertEqual(SEEN["path"], "/v1/chat/completions")
         self.assertEqual(SEEN["body"], b'{"a": 1}')
 
+    def test_cost_header_adds_up(self):
+        import contextlib
+        import io
+        buffer = io.StringIO()
+        with contextlib.redirect_stderr(buffer):
+            for _ in range(2):
+                conn = http.client.HTTPConnection("127.0.0.1", self.cost_port, timeout=10)
+                conn.request("POST", "/v1/chat/completions", body=b"{}")
+                conn.getresponse().read()
+        self.assertIn("cost 0.250000 total 0.5000 over 2 calls", buffer.getvalue())
+
+    def test_cost_is_read_from_the_end_of_a_stream(self):
+        import contextlib
+        import io
+        buffer = io.StringIO()
+        with contextlib.redirect_stderr(buffer):
+            conn = http.client.HTTPConnection("127.0.0.1", self.cost_port, timeout=10)
+            conn.request("POST", "/v1/stream", body=b"{}")
+            conn.getresponse().read()
+        self.assertIn("cost 1.500000", buffer.getvalue())
+
     def test_stream_arrives_in_pieces(self):
         response = self.post("/v1/stream")
         self.assertEqual(response.status, 200)
-        self.assertEqual(response.read(), b"data: one\n\ndata: two\n\n")
+        self.assertTrue(response.read().startswith(b"data: one\n\ndata: two\n\n"))
 
     def test_other_paths_are_refused(self):
         response = self.post("/admin/keys")
