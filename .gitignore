@@ -1,0 +1,11 @@
+# local runtime state and secrets never go in the repository
+.env
+.env.*
+*.key
+*.pem
+__pycache__/
+*.pyc
+agent_config.yaml
+.band/
+.jam/
+node_modules/

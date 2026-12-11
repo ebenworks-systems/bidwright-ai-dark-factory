@@ -1,0 +1,98 @@
+import http.client
+import importlib.util
+import json
+import os
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location("gateway_proxy", os.path.join(ROOT, "tools", "gateway_proxy.py"))
+gateway = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gateway)
+
+SEEN = {}
+
+
+class Upstream(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        SEEN["auth"] = self.headers.get("Authorization")
+        SEEN["path"] = self.path
+        SEEN["body"] = self.rfile.read(length)
+        if self.path.endswith("/stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for part in (b"data: one\n\n", b"data: two\n\n"):
+                self.wfile.write(part)
+                self.wfile.flush()
+                time.sleep(0.05)
+            return
+        payload = json.dumps({"ok": True}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def serve(handler):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+class GatewayProxy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.upstream = serve(Upstream)
+        base = "http://127.0.0.1:%d/v1" % cls.upstream.server_address[1]
+        cls.proxy = serve(gateway.make_handler(base, "real-key"))
+        cls.port = cls.proxy.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proxy.shutdown()
+        cls.upstream.shutdown()
+
+    def post(self, path, headers=None, body=b"{}"):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", path, body=body, headers=headers or {})
+        return conn.getresponse()
+
+    def test_key_is_replaced_and_body_passes(self):
+        response = self.post("/v1/chat/completions", {"Authorization": "Bearer placeholder"}, b'{"a": 1}')
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(response.read()), {"ok": True})
+        self.assertEqual(SEEN["auth"], "Bearer real-key")
+        self.assertEqual(SEEN["path"], "/v1/chat/completions")
+        self.assertEqual(SEEN["body"], b'{"a": 1}')
+
+    def test_stream_arrives_in_pieces(self):
+        response = self.post("/v1/stream")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.read(), b"data: one\n\ndata: two\n\n")
+
+    def test_other_paths_are_refused(self):
+        response = self.post("/admin/keys")
+        self.assertEqual(response.status, 404)
+
+    def test_missing_environment_exits_two(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GATEWAY_")}
+        old = os.environ.copy()
+        os.environ.clear()
+        os.environ.update(env)
+        try:
+            self.assertEqual(gateway.main(["--port", "0"]), 2)
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
+
+if __name__ == "__main__":
+    unittest.main()
