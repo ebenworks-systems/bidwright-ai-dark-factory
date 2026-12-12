@@ -56,12 +56,36 @@ class GatewayProxy(unittest.TestCase):
         cls.port = cls.proxy.server_address[1]
         cls.cost_proxy = serve(gateway.make_handler(base, "real-key", "cost_usd"))
         cls.cost_port = cls.cost_proxy.server_address[1]
+        cls.null_proxy = serve(gateway.make_handler(base, "real-key", "", ("kimi",)))
+        cls.null_port = cls.null_proxy.server_address[1]
 
     @classmethod
     def tearDownClass(cls):
         cls.proxy.shutdown()
         cls.cost_proxy.shutdown()
+        cls.null_proxy.shutdown()
         cls.upstream.shutdown()
+
+    def post_null(self, body):
+        conn = http.client.HTTPConnection("127.0.0.1", self.null_port, timeout=10)
+        conn.request("POST", "/v1/chat/completions", body=body)
+        conn.getresponse().read()
+        return SEEN["body"]
+
+    def test_temperature_becomes_null_for_a_listed_model(self):
+        sent = self.post_null(b'{"model": "provider/Kimi-K3", "temperature": 0.7, "messages": []}')
+        self.assertEqual(json.loads(sent), {"model": "provider/Kimi-K3", "temperature": None, "messages": []})
+
+    def test_null_temperature_is_added_when_the_request_has_none(self):
+        sent = self.post_null(b'{"model": "kimi-k3", "messages": []}')
+        self.assertIn('"temperature": null', sent.decode())
+
+    def test_an_unlisted_model_keeps_its_body_byte_for_byte(self):
+        body = b'{"model": "gpt-oss-120b",  "temperature": 0.2}'
+        self.assertEqual(self.post_null(body), body)
+
+    def test_a_body_that_is_not_json_passes_untouched(self):
+        self.assertEqual(self.post_null(b"not json"), b"not json")
 
     def post(self, path, headers=None, body=b"{}"):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

@@ -13,13 +13,18 @@ Environment:
                      of a call (for example cost_usd); the proxy then logs a running total
                      (same as --cost-field)
 
-Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME]
+Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT]
+
+--null-temperature TEXT (repeatable): for a request whose "model" contains TEXT, send
+"temperature": null. Some models refuse any temperature value, and a gateway may add its own
+default when the field is missing, so only an explicit null leaves it unset.
 
 Standard library only. Streaming responses (server-sent events) are passed through as they
 arrive. Only paths under /v1/ are forwarded. No request or response body is logged.
 """
 import argparse
 import http.client
+import json
 import os
 import re
 import sys
@@ -34,7 +39,7 @@ HOP_BY_HOP = {
 }
 
 
-def make_handler(upstream_base, api_key, cost_field=""):
+def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
     spent = {"total": 0.0, "calls": 0}
@@ -57,6 +62,23 @@ def make_handler(upstream_base, api_key, cost_field=""):
             spent["calls"] += 1
             return value, spent["total"], spent["calls"]
 
+    needles = tuple(text.lower() for text in null_temperature if text)
+
+    def unset_temperature(body):
+        """Return the body with "temperature": null when its model is on the list; else the body as it came."""
+        if not needles or not body:
+            return body
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return body
+        if not isinstance(data, dict) or not isinstance(data.get("model"), str):
+            return body
+        if not any(text in data["model"].lower() for text in needles):
+            return body
+        data["temperature"] = None
+        return json.dumps(data).encode("utf-8")
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "gateway-proxy/1"
 
@@ -69,6 +91,7 @@ def make_handler(upstream_base, api_key, cost_field=""):
                 return
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
+            body = unset_temperature(body)
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
             headers["Authorization"] = "Bearer " + api_key
             headers["Accept-Encoding"] = "identity"
@@ -115,13 +138,15 @@ def main(argv):
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--cost-field", default=os.environ.get("GATEWAY_COST_FIELD", ""),
                         help="name of a JSON field in the response that carries the cost of a call; when set, a running total is logged")
+    parser.add_argument("--null-temperature", action="append", default=[], metavar="TEXT",
+                        help="send temperature null for any request whose model name contains TEXT (repeatable)")
     args = parser.parse_args(argv)
     base = os.environ.get("GATEWAY_BASE_URL", "")
     key = os.environ.get("GATEWAY_API_KEY", "")
     if not base or not key:
         print("set GATEWAY_BASE_URL and GATEWAY_API_KEY in the environment", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature)))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()
