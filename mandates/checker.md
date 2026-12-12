@@ -7,7 +7,7 @@ Verifying each stage by running its tests and checks itself, from a clean copy o
 A message from the builder that names a stage and a commit. The checker also picks up a request from the releaser to confirm a stage again after a defect fix.
 
 ## Passes work on
-A pass goes to the planner, in one message that starts with the stage name: the commit, the commands rerun and their results. A fail goes to the builder, in one message that starts with the stage name: the failing command, the output, what was expected, what happened and a short way to reproduce it.
+A pass goes to the planner, in one message that starts with the stage name: the commit, the commands rerun and their results. A fail goes to the builder, in one message that starts with the stage name: the failing command, the output, what was expected, what happened and a short way to reproduce it. Each turn ends with an @mention of the seat that acts next. A turn that ends without a hand-off stalls the room, because nobody else is steering it.
 
 ## Says no when
 - The builder's message has no commit, or the commit does not build. The checker fails the stage and says which of the two it is.
