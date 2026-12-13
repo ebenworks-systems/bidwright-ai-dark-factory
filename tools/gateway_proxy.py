@@ -20,7 +20,9 @@ Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-
 default when the field is missing, so only an explicit null leaves it unset.
 
 Standard library only. Streaming responses (server-sent events) are passed through as they
-arrive. Only paths under /v1/ are forwarded. No request or response body is logged.
+arrive. Only paths under /v1/ are forwarded. No request body is logged, and no response body
+except the first 300 characters of an error answer (status 400 and above), so that a run that
+stalls shows why; the bearer key and anything shaped like a key is masked in that excerpt.
 """
 import argparse
 import http.client
@@ -61,6 +63,12 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
             spent["total"] += value
             spent["calls"] += 1
             return value, spent["total"], spent["calls"]
+
+    def error_excerpt(raw, key):
+        """The start of an error answer as one line, with the key and key-shaped words masked."""
+        text = raw.decode("utf-8", "replace").replace(key, "***") if key else raw.decode("utf-8", "replace")
+        text = re.sub(r"(?i)(bearer\s+|sk-|key[_-][0-9a-z]{6})[0-9a-z._-]{6,}", r"\1***", text)
+        return " ".join(text.split())[:300]
 
     needles = tuple(text.lower() for text in null_temperature if text)
 
@@ -119,6 +127,7 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
                 self.send_header("Connection", "close")
                 self.end_headers()
                 tail = b""
+                first = b""
                 while True:
                     chunk = response.read1(8192) if hasattr(response, "read1") else response.read(8192)
                     if not chunk:
@@ -126,6 +135,10 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
                     self.wfile.write(chunk)
                     self.wfile.flush()
                     tail = (tail + chunk)[-4096:]
+                    if response.status >= 400 and len(first) < 300:
+                        first += chunk[:300 - len(first)]
+                if response.status >= 400:
+                    sys.stderr.write("error %d model %s: %s\n" % (response.status, model, error_excerpt(first, api_key)))
                 cost = note_cost(tail)
                 if cost:
                     sys.stderr.write("cost %.6f total %.4f over %d calls model %s\n" % (cost + (model,)))

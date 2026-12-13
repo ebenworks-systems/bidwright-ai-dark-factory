@@ -33,6 +33,14 @@ class Upstream(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.05)
             return
+        if self.path.endswith("/fail"):
+            payload = json.dumps({"error": "overloaded, retry later (sent key real-key)"}).encode()
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         payload = json.dumps({"ok": True, "cost_usd": 0.25}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -123,6 +131,21 @@ class GatewayProxy(unittest.TestCase):
         lines = [line for line in buffer.getvalue().splitlines() if line.startswith("cost ")]
         self.assertTrue(lines[0].endswith(" model engine/haiku"), lines[0])
         self.assertTrue(lines[1].endswith(" model unknown"), lines[1])
+
+    def test_an_error_answer_is_logged_with_the_key_masked(self):
+        import contextlib
+        import io
+        buffer = io.StringIO()
+        with contextlib.redirect_stderr(buffer):
+            conn = http.client.HTTPConnection("127.0.0.1", self.cost_port, timeout=10)
+            conn.request("POST", "/v1/fail", body=b'{"model": "engine/x"}')
+            response = conn.getresponse()
+            self.assertEqual(response.status, 503)
+            response.read()
+        logged = buffer.getvalue()
+        self.assertIn("error 503 model engine/x: ", logged)
+        self.assertIn("overloaded, retry later", logged)
+        self.assertNotIn("real-key", logged)
 
     def test_cost_is_read_from_the_end_of_a_stream(self):
         import contextlib
