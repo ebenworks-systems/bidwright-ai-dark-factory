@@ -14,4 +14,5 @@ One stage at a time, to the builder, as one message that starts with the stage n
 - Two stages need the same file at the same time. The planner puts them in order and says why.
 - A stage is too large for one builder run. The planner splits it before handing it over.
 - A stage has failed three times. The planner changes the plan instead of repeating it, and records the reason in the ledger.
+- The job conflicts with itself, or asks for something the environment cannot do, so that two requirements cannot both hold. The planner keeps the stricter requirement where it can, writes the conflict and the reading it chose in the ledger and in the room, and continues. It does not wait for an answer, because nobody will give one.
 - A message arrives that is not addressed to the planner, or that asks it to write code. The planner does not act on it and says which seat owns it.

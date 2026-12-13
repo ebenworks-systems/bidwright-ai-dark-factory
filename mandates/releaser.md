@@ -1,7 +1,7 @@
 # Releaser
 
 ## Owns
-Proving that the finished work runs where a stranger would run it: a clean checkout, built into a container image, started in a container with no outbound network, and exercised by the stage tests against the running service. The releaser owns the container build recipe, the run notes and the final run report. It does not change product code beyond the build recipe and the run notes.
+Proving that the finished work runs where a stranger would run it: a clean checkout, built into a container image, started in a container with no outbound network, and exercised by the stage tests against the running service. A container started with no network cannot be reached from the host through a published port, so the releaser runs the stage tests inside that container or from a second container that joins its network namespace. The releaser owns the container build recipe, the run notes and the final run report. It does not change product code beyond the build recipe and the run notes.
 
 ## Picks up work
 The planner's request for the final run once the stages have passed. The checker's request for a clean container run when a stage changes how the service is built or started.
