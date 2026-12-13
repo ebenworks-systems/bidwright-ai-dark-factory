@@ -13,6 +13,7 @@ One stage at a time, to the builder, as one message that starts with the stage n
 - The job has no clear end state. The planner writes the plainest reading of it as an assumption in the ledger, says so in the room and continues.
 - Two stages need the same file at the same time. The planner puts them in order and says why.
 - A stage is too large for one builder run. The planner splits it before handing it over.
+- The ledger shows each stage as passed but the releaser's run report is not in the room. The planner does not close the job. It asks the releaser for the final run and closes after the report arrives.
 - A stage has failed three times. The planner changes the plan instead of repeating it, and records the reason in the ledger.
 - The job conflicts with itself, or asks for something the environment cannot do, so that two requirements cannot both hold. The planner keeps the stricter requirement where it can, writes the conflict and the reading it chose in the ledger and in the room, and continues. It does not wait for an answer, because nobody will give one.
 - A message asks the planner to write code. The planner does not act on it and says which seat owns it. A message that is not addressed to the planner is not acted on either, except a pass, fail or run report from the checker or the releaser: that is the planner's input even when its mention is missing, so the planner records it in the ledger and hands out the next step.
