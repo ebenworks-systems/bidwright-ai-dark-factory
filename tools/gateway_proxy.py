@@ -11,7 +11,7 @@ Environment:
   GATEWAY_API_KEY    the key the upstream expects as a bearer token
   GATEWAY_COST_FIELD  optional: the name of a JSON field in the response that carries the cost
                      of a call (for example cost_usd); the proxy then logs a running total
-                     (same as --cost-field)
+                     (same as --cost-field); each cost line ends with the model the request named
 
 Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT]
 
@@ -79,6 +79,16 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
         data["temperature"] = None
         return json.dumps(data).encode("utf-8")
 
+    def request_model(body):
+        """The "model" a request names, for the cost log; "unknown" when the body has none."""
+        try:
+            data = json.loads(body) if body else None
+        except ValueError:
+            return "unknown"
+        if isinstance(data, dict) and isinstance(data.get("model"), str):
+            return re.sub(r"[^A-Za-z0-9_.:/-]", "?", data["model"])[:80]
+        return "unknown"
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "gateway-proxy/1"
 
@@ -92,6 +102,7 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
             body = unset_temperature(body)
+            model = request_model(body)
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
             headers["Authorization"] = "Bearer " + api_key
             headers["Accept-Encoding"] = "identity"
@@ -117,7 +128,7 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
                     tail = (tail + chunk)[-4096:]
                 cost = note_cost(tail)
                 if cost:
-                    sys.stderr.write("cost %.6f total %.4f over %d calls\n" % cost)
+                    sys.stderr.write("cost %.6f total %.4f over %d calls model %s\n" % (cost + (model,)))
             except (OSError, http.client.HTTPException) as err:
                 try:
                     self.send_error(502, "upstream error: %s" % type(err).__name__)

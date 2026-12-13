@@ -111,6 +111,19 @@ class GatewayProxy(unittest.TestCase):
                 conn.getresponse().read()
         self.assertIn("cost 0.250000 total 0.5000 over 2 calls", buffer.getvalue())
 
+    def test_cost_line_ends_with_the_model_the_request_named(self):
+        import contextlib
+        import io
+        buffer = io.StringIO()
+        with contextlib.redirect_stderr(buffer):
+            for body in (b'{"model": "engine/haiku", "messages": []}', b"not json"):
+                conn = http.client.HTTPConnection("127.0.0.1", self.cost_port, timeout=10)
+                conn.request("POST", "/v1/chat/completions", body=body)
+                conn.getresponse().read()
+        lines = [line for line in buffer.getvalue().splitlines() if line.startswith("cost ")]
+        self.assertTrue(lines[0].endswith(" model engine/haiku"), lines[0])
+        self.assertTrue(lines[1].endswith(" model unknown"), lines[1])
+
     def test_cost_is_read_from_the_end_of_a_stream(self):
         import contextlib
         import io
