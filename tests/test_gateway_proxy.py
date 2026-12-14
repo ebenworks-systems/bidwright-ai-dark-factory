@@ -276,3 +276,54 @@ class CaptureFailures(unittest.TestCase):
             finally:
                 proxy.shutdown()
                 upstream.shutdown()
+
+
+class PatientStream(unittest.TestCase):
+    def ask(self, proxy_port, stream=True):
+        conn = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=20)
+        conn.request("POST", "/v1/flaky", body=json.dumps({"model": "haiku", "stream": stream}))
+        response = conn.getresponse()
+        return response.status, response.read().decode()
+
+    def handler(self, upstream, patience, wait):
+        base = "http://127.0.0.1:%d/v1" % upstream.server_address[1]
+        return serve(gateway.make_handler(base, "real-key", "", (), "", 0, wait, (), "", patience, 0.05))
+
+    def test_a_streamed_call_waits_out_an_outage_and_then_gets_the_real_answer(self):
+        upstream = serve(Upstream)
+        proxy = self.handler(upstream, 30, lambda seconds: time.sleep(0.02))
+        try:
+            SEEN["flaky"], SEEN["flaky_failures"] = 0, 3
+            status, text = self.ask(proxy.server_address[1])
+            self.assertEqual(status, 200)
+            self.assertEqual(SEEN["flaky"], 4)
+            self.assertIn('"ok": true', text)
+            self.assertNotIn("gateway_upstream_unavailable", text)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()
+
+    def test_when_the_patience_runs_out_the_stream_ends_with_an_error_event(self):
+        upstream = serve(Upstream)
+        proxy = self.handler(upstream, 1, lambda seconds: time.sleep(0.6))
+        try:
+            SEEN["flaky"], SEEN["flaky_failures"] = 0, 99
+            status, text = self.ask(proxy.server_address[1])
+            self.assertEqual(status, 200)
+            self.assertIn("gateway_upstream_unavailable", text)
+            self.assertTrue(text.rstrip().endswith("data: [DONE]"))
+            self.assertIn(": waiting", text)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()
+
+    def test_a_call_that_does_not_ask_for_a_stream_gets_the_plain_status(self):
+        upstream = serve(Upstream)
+        proxy = self.handler(upstream, 30, lambda seconds: time.sleep(0.02))
+        try:
+            SEEN["flaky"], SEEN["flaky_failures"] = 0, 99
+            self.assertEqual(self.ask(proxy.server_address[1], stream=False)[0], 503)
+            self.assertEqual(SEEN["flaky"], 1)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()

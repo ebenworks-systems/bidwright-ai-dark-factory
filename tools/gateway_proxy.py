@@ -74,6 +74,15 @@ def parse_usage(head, tail):
 
 RETRY_WAITS = (2, 4, 8, 16, 30)
 RETRY_STATUSES = (429, 502, 503, 504)
+PATIENT_WAITS = (5, 10, 20, 30)
+
+
+def wants_stream(body):
+    """True when a request body asks for a streamed answer."""
+    try:
+        return bool(json.loads(body).get("stream")) if body else False
+    except (ValueError, AttributeError):
+        return False
 
 
 def capture_failure(directory, status, body, keep=12):
@@ -87,7 +96,7 @@ def capture_failure(directory, status, body, keep=12):
 
 
 def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log="", retries=0, wait=time.sleep,
-                 extra_headers=(), capture_dir=""):
+                 extra_headers=(), capture_dir="", patience=0, keepalive_s=10):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
     spent = {"total": 0.0, "calls": 0}
@@ -175,28 +184,115 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usa
                     headers[name] = value
             target = base_path + self.path[len("/v1"):]
             conn_class = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-            conn = conn_class(host, timeout=600)
+            conn = None
+
+            def open_upstream():
+                opened = conn_class(host, timeout=600)
+                try:
+                    opened.request(self.command, target, body=body, headers=headers)
+                    return opened, opened.getresponse()
+                except BaseException:
+                    opened.close()
+                    raise
+
+            def keepalive():
+                self.wfile.write(b": waiting\n\n")
+                self.wfile.flush()
+
+            def with_keepalive(call):
+                """Run an upstream attempt while the client is kept alive with comment lines."""
+                outcome = {}
+
+                def run():
+                    try:
+                        outcome["value"] = call()
+                    except BaseException as err:
+                        outcome["error"] = err
+                worker = threading.Thread(target=run, daemon=True)
+                worker.start()
+                while worker.is_alive():
+                    worker.join(keepalive_s)
+                    if worker.is_alive():
+                        keepalive()
+                return outcome
+
+            def pause(seconds):
+                end = time.monotonic() + seconds
+                while time.monotonic() < end:
+                    wait(min(keepalive_s, max(0.0, end - time.monotonic())))
+                    keepalive()
+
+            def stream_error(message, code):
+                payload = json.dumps({"error": {"message": message, "type": "gateway_upstream_unavailable", "code": code}})
+                self.wfile.write(("data: %s\n\ndata: [DONE]\n\n" % payload).encode())
+                self.wfile.flush()
+
+            streaming = patience > 0 and wants_stream(body)
             try:
-                conn.request(self.command, target, body=body, headers=headers)
-                response = conn.getresponse()
-                for attempt in range(retries):
-                    if response.status not in RETRY_STATUSES:
-                        break
-                    sys.stderr.write("retry %d status %d model %s: %s\n" % (
-                        attempt + 1, response.status, model, error_excerpt(response.read(300), api_key)))
-                    conn.close()
-                    wait(RETRY_WAITS[min(attempt, len(RETRY_WAITS) - 1)])
+                if streaming:
+                    # Answer at once and keep the line alive while the upstream is asked again, so an outage of
+                    # minutes does not end the agent's turn; the final failure goes out as a stream error event.
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    give_up = time.monotonic() + patience
+                    attempt = 0
+                    response = None
+                    while True:
+                        outcome = with_keepalive(open_upstream)
+                        if "value" in outcome:
+                            conn, response = outcome["value"]
+                            if response.status not in RETRY_STATUSES:
+                                break
+                            reason = "status %d: %s" % (response.status, error_excerpt(response.read(300), api_key))
+                            conn.close()
+                            conn = None
+                        else:
+                            reason = "connection: %s" % type(outcome["error"]).__name__
+                        sys.stderr.write("patient retry %d model %s %s\n" % (attempt + 1, model, reason))
+                        if time.monotonic() >= give_up:
+                            if capture_dir and body:
+                                capture_failure(capture_dir, 503, body)
+                            sys.stderr.write("error 503 model %s: gave up after the patience of %ds\n" % (model, patience))
+                            stream_error("the upstream did not answer in time", 503)
+                            return
+                        pause(PATIENT_WAITS[min(attempt, len(PATIENT_WAITS) - 1)])
+                        attempt += 1
+                    if response.status >= 400:
+                        text = response.read(2000)
+                        sys.stderr.write("error %d model %s: %s\n" % (response.status, model, error_excerpt(text, api_key)))
+                        try:
+                            inner = json.loads(text).get("error")
+                        except ValueError:
+                            inner = None
+                        self.wfile.write(("data: %s\n\ndata: [DONE]\n\n" % json.dumps(
+                            {"error": inner or {"message": "the upstream refused the request", "code": response.status}})).encode())
+                        self.wfile.flush()
+                        return
+                else:
                     conn = conn_class(host, timeout=600)
                     conn.request(self.command, target, body=body, headers=headers)
                     response = conn.getresponse()
-                if capture_dir and response.status >= 500 and body:
-                    capture_failure(capture_dir, response.status, body)
-                self.send_response(response.status)
-                for key, value in response.getheaders():
-                    if key.lower() not in HOP_BY_HOP:
-                        self.send_header(key, value)
-                self.send_header("Connection", "close")
-                self.end_headers()
+                    for attempt in range(retries):
+                        if response.status not in RETRY_STATUSES:
+                            break
+                        sys.stderr.write("retry %d status %d model %s: %s\n" % (
+                            attempt + 1, response.status, model, error_excerpt(response.read(300), api_key)))
+                        conn.close()
+                        wait(RETRY_WAITS[min(attempt, len(RETRY_WAITS) - 1)])
+                        conn = conn_class(host, timeout=600)
+                        conn.request(self.command, target, body=body, headers=headers)
+                        response = conn.getresponse()
+                    if capture_dir and response.status >= 500 and body:
+                        capture_failure(capture_dir, response.status, body)
+                    self.send_response(response.status)
+                    for key, value in response.getheaders():
+                        if key.lower() not in HOP_BY_HOP:
+                            self.send_header(key, value)
+                    self.send_header("Connection", "close")
+                    self.end_headers()
                 tail = b""
                 first = b""
                 head = b""
@@ -220,11 +316,13 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usa
                     write_usage(model, head, tail, cost[0] if cost else None)
             except (OSError, http.client.HTTPException) as err:
                 try:
-                    self.send_error(502, "upstream error: %s" % type(err).__name__)
+                    if not streaming:
+                        self.send_error(502, "upstream error: %s" % type(err).__name__)
                 except OSError:
                     pass
             finally:
-                conn.close()
+                if conn is not None:
+                    conn.close()
             self.close_connection = True
 
         do_GET = do_POST = do_PUT = do_DELETE = _forward
@@ -242,6 +340,9 @@ def main(argv):
                         help="send temperature null for any request whose model name contains TEXT (repeatable)")
     parser.add_argument("--retry", type=int, default=int(os.environ.get("GATEWAY_RETRY", "0")), metavar="N",
                         help="ask the upstream again up to N times when it answers 429, 502, 503 or 504 before sending anything back")
+    parser.add_argument("--patience", type=int, default=int(os.environ.get("GATEWAY_PATIENCE", "0")), metavar="SECONDS",
+                        help="for a streamed request, answer at once and keep the line alive with comment lines while the "
+                             "upstream is asked again, for up to SECONDS; the last failure goes out as a stream error event")
     parser.add_argument("--header", action="append", default=[], metavar="NAME:VALUE",
                         help="add this header to every upstream request that does not already carry it (repeatable), "
                              "for example a longer time limit for slow answers to long prompts")
@@ -257,7 +358,7 @@ def main(argv):
         return 2
     server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log, args.retry,
                                  extra_headers=tuple(h.split(":", 1) for h in args.header),
-                                 capture_dir=args.capture_failures))
+                                 capture_dir=args.capture_failures, patience=args.patience))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()
