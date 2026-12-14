@@ -19,7 +19,7 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | building: items 1-2 verified (2 of 6); item 3 building | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
+| 1 | building: items 1-2 verified (2 of 6); item 3 committed as 0d17fdf, checking | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
 
 ## Log
 - checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
@@ -32,5 +32,6 @@ Stage folder: stage-1/ (new, empty start)
 - 05:58 builder committed item 2 as c274ffc (stage-1/server.py only).
 - checker: item 2 verified on c274ffc by hand (401/403, idempotency incl. kill -9 restart, stale_time, token_taken, already_released). Harness s1-03: 2 passed, 6 failed, all 404 on item 3 routes. Stage 1 not passed.
 - checker (79c434a6): item 2 hand-run checks pass on c274ffc; harness s1-03 2 passed / 6 failed (item 3 routes). Checker's own checks not yet committed under stage-1/tests; checker will commit them.
+- builder: item 3 committed as 0d17fdf (stage-1/server.py only). Builder's own checks pass; harness not run by builder. Reading: §5 gives scanner no team scope, so a scanner may report any deployment (plain reading, recorded as assumption).
 - planner: item 3 (deployments: scans, GET, changes) handed to builder with spec §1, §3, §4, §5, §8, §12 pasted in full.
 - 21:00 planner decision (answers builder 6d174baa): option (a). Do not recreate stage-1/ (would delete checker-verified 923894a, 05f99d5). Item 2 (c274ffc) must be checker-verified before item 3 goes out. Stage 1 stays building.
