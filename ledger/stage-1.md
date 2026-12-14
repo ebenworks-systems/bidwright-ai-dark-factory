@@ -35,3 +35,5 @@ Stage folder: stage-1/ (new, empty start)
 - builder: item 3 committed as 0d17fdf (stage-1/server.py only). Builder's own checks pass; harness not run by builder. Reading: §5 gives scanner no team scope, so a scanner may report any deployment (plain reading, recorded as assumption).
 - planner: item 3 (deployments: scans, GET, changes) handed to builder with spec §1, §3, §4, §5, §8, §12 pasted in full.
 - 21:00 planner decision (answers builder 6d174baa): option (a). Do not recreate stage-1/ (would delete checker-verified 923894a, 05f99d5). Item 2 (c274ffc) must be checker-verified before item 3 goes out. Stage 1 stays building.
+- checker (efbb15a8, 06:1x): item 2 on c274ffc PASS on checker probes (fresh data dir, kill -9 restarts, concurrency). Harness s1-04: 2 passed, 6 failed, all 404 on item 3 routes. Stage 1 not passed.
+- planner: item 2 accepted as verified. Item 3 (deployments: scans, GET, changes) handed to builder in full with spec §1, §3, §4, §5, §8, §12 pasted. Uncommitted edit in stage-1/server.py noted by checker; asked builder to confirm it is item 3 work in progress.
