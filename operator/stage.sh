@@ -41,6 +41,8 @@ Check the stage with the event's harness, from the working folder, with the Pyth
 
 Use a new --out folder for each run (s$N-02, s$N-03 and so on). The final check of the stage is the same command with --mode isolated. Its last lines say which stage the folder claims: you want "claimed stage: $N". Run one check at a time, since parallel checks overload the machine and time out.
 
+Hand the builder one small work item at a time: a part of the stage that can be written, run and committed in one turn. Hand over the next item when the last one is committed and checked.
+
 Save wall-clock time: run independent work in parallel, such as reviewing while checks run. Avoid repeating work another seat has already verified. When the final isolated check claims stage $N and the checker has also tested the specification beyond the shipped checks, post the final report in the room.
 JOB
 for s in planner builder checker releaser; do

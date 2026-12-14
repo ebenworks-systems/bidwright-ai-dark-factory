@@ -22,7 +22,7 @@ else echo "display :97 up"; fi
 if ! ss -tln 2>/dev/null | grep -q ':8787 '; then
   (cd $REPO && setsid nohup secret-run AI-PROVIDERS NJERE_DARK_FACTORY__API_KEY GATEWAY_API_KEY \
      AI-PROVIDERS NJERE_DARK_FACTORY__BASE_URL GATEWAY_BASE_URL -- \
-     python3 -I tools/gateway_proxy.py --port 8787 --cost-field cost_usd --null-temperature kimi --usage-log $B/factory/gateway-usage.jsonl >> $B/factory/gateway-cost.log 2>&1 &)
+     python3 -I tools/gateway_proxy.py --port 8787 --cost-field cost_usd --null-temperature kimi --usage-log $B/factory/gateway-usage.jsonl --retry 5 --header x-njere-deadline-s:150 --capture-failures $B/factory/logs/failed-bodies --patience 1500 >> $B/factory/gateway-cost.log 2>&1 &)
   sleep 4; echo "started gateway on 8787 (log: $B/factory/gateway-cost.log)"
 else echo "gateway :8787 up"; fi
 

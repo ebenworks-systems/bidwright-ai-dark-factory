@@ -5,8 +5,10 @@ export DISPLAY=:97
 OUT=${1:?output path}
 xdotool mousemove 1568 21 click 1; sleep 2
 xdotool mousemove 1454 240 click 1; sleep 2
-xdotool mousemove 1220 240 click 1; sleep 4
-W=$(xdotool search --name 'Save' | head -1)
+xdotool mousemove 1220 240 click 1
+# a long room takes a while to load its transcript; type nothing until the Save dialog exists (a path typed too early lands in the room's message box)
+W=""
+for i in $(seq 1 60); do sleep 2; W=$(xdotool search --name 'Save' | head -1); [ -n "$W" ] && break; done
 [ -n "$W" ] || { echo "no save dialog"; exit 1; }
-xdotool windowfocus $W; sleep 1; xdotool key ctrl+a; xdotool type --delay 20 "$OUT"; sleep 1; xdotool key Return; sleep 4
+sleep 2; xdotool key ctrl+a; xdotool type --delay 20 "$OUT"; sleep 1; xdotool key Return; sleep 4
 [ -s "$OUT" ] && echo "saved $OUT ($(stat -c %s "$OUT") bytes)" || { echo "not saved"; exit 1; }
