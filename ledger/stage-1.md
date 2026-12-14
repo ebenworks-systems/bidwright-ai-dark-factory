@@ -22,6 +22,8 @@ Stage folder: stage-1/ (new, empty start)
 | 1 | item 1 passed; item 2 building (1 of 6 done) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1; 923894a before the RUN.md change) | builder reports docker build, /health, reset 204/422, restart survival; 401 path not yet exercised |
 
 ## Log
+- checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
+- checker: own item-1 checks on 923894a 5/5 (health, reset 422 with no state change, 404 envelope, restart keeps state). Not verified: 401 path (no protected route yet). Not run: --mode isolated.
 - checker: item 1 verified on 05f99d5 (docker build, /health 200, reset 204/422 with state unchanged, restart keeps state). Shipped harness on 05f99d5: 1 passed, 7 failed, all 404 for routes of items 2-4 (s1-chk1). Stage 1 not passed.
 - 401 path still not exercised over HTTP; it will be checked with the item 2 routes.
 - 05:02 hand-off item 1 sent with an empty spec (shell expansion error); corrected hand-off with full spec sent the same minute. Builder used the corrected one.
