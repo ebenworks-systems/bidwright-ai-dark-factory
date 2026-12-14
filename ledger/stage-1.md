@@ -19,7 +19,7 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | building: items 1-2 verified (2 of 6); item 3 committed as 0d17fdf, checking | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
+| 1 | building: items 1-5 accepted on checker PASS (5 of 6); item 6 (§13 state transfer) not started | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
 
 ## Log
 - checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
@@ -42,4 +42,4 @@ Stage folder: stage-1/ (new, empty start)
 - builder (a0bafe68): item 4 committed as cbd71d5 (stage-1/server.py only). Harness s1-07: 6 of 8 pass, 2 failures are POST /plans (item 5). Item 4 awaiting checker verdict before item 5 hand-off.
 - checker (662af08a): item 4 on cbd71d5 PASS on checker probes (§9 visibility, 404/422, paging, reopen as new exposure, §11 weights, /summary ops-only). Harness s1-08-1797282671 at da533fb: 6 of 8 pass, failures are POST /plans (item 5). Item 4 accepted. Item 5 (plans, §10) is the next hand-off.
 - builder (a577b3e9): item 5 committed as 7b39f29 (stage-1/server.py only). Harness s1-09: stage 1 pass, 8 of 8. Awaiting checker verdict on 7b39f29 before stage 1 is recorded as passed.
-- checker (0849433a): item 5 on 7b39f29 PASS on checker probes (§10 ops-only/422/409/replay, §1 rules 3 and 4 selection, no package or exposure change; items 1 to 4 no regressions). Harness s1-10-1797282809 at 22374c0: stage 1 pass, 8 of 8, highest contiguous stage 1. Caveat noted: 8 sample checks only, not the full judged set. Stage 1 recorded as passed.
+- checker (0849433a): item 5 on 7b39f29 PASS on checker probes (§10 ops-only/422/409/replay, §1 rules 3 and 4 selection, no package or exposure change; items 1 to 4 no regressions). Harness s1-10-1797282809 at 22374c0: stage 1 pass, 8 of 8, highest contiguous stage 1. Caveat noted: 8 sample checks only, not the full judged set. Stage 1 NOT passed: item 6 (§13 state transfer, restart durability) still open.
