@@ -5,7 +5,7 @@
 
 SPEC.json:
   {"input": "rec.mp4", "out": "video.mp4",
-   "segments": [{"from": 0, "to": 120, "speed": 1, "label": "optional note"}, ...],   # source seconds, played at speed
+   "segments": [{"from": 0, "to": 120, "speed": 1, "crop": [x, y, w, h] (optional, 16:9 region of the recording), "label": "optional note"}, ...],   # source seconds, played at speed
    "captions": [{"at": 4, "until": 10, "text": "One sentence."}, ...],                  # OUTPUT seconds of the middle part
    "title": ["line one", "line two"], "title_seconds": 4,
    "closing": ["line one", "line two"], "closing_seconds": 5}
@@ -53,7 +53,9 @@ def main(spec_path):
     for i, seg in enumerate(spec["segments"]):
         f = os.path.join(tmp, "seg%02d.mp4" % i)
         speed = float(seg.get("speed", 1))
-        vf = "setpts=PTS/%s,fps=%d,scale=%d:%d" % (speed, FPS, W, H)
+        crop = seg.get("crop")   # [x, y, w, h] of the recording to show, scaled up to the frame (keep 16:9 to avoid bars)
+        pre = ("crop=%d:%d:%d:%d," % (crop[2], crop[3], crop[0], crop[1])) if crop else ""
+        vf = pre + "setpts=PTS/%s,fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=0xf7f5ef" % (speed, FPS, W, H, W, H)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(seg["from"]), "-to", str(seg["to"]), "-i", spec["input"],
                         "-vf", vf, "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "24", "-pix_fmt", "yuv420p", f], check=True)
         seg_files.append(f)

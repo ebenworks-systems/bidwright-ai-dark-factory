@@ -20,6 +20,13 @@ for s in planner builder checker releaser; do
   cmp -s $RES/mandates/$s.md $ENTRY/mandates/$s.md || { echo "mandate $s differs between the result clone and the files the seats read"; exit 1; }
   grep -q "^Model: .*claude-haiku-5-5" $RES/mandates/$s.md || { echo "mandate $s names another model than the one the seats run"; exit 1; }
 done
+# reading discipline: a stage's specification sits in the working folder only from the start of its stage, so no seat can open a later one
+SP=$WS/starfield-buildathon-2026/challenges/exposure/spec; HOLD=$WS/held-specs; mkdir -p $HOLD
+for k in 1 2 3 4; do
+  if [ $k -le $N ]; then if [ -f $HOLD/stage-$k.md ]; then mv $HOLD/stage-$k.md $SP/; fi
+  else if [ -f $SP/stage-$k.md ]; then mv $SP/stage-$k.md $HOLD/; fi; fi
+done
+[ -f $SP/stage-$N.md ] || { echo "specification of stage $N is missing"; exit 1; }
 if [ "$N" = 1 ]; then FROM="The folder stage-1/ does not exist yet: build it from the specification."
 else P=$((N-1)); FROM="Stage $P is complete and final in $RES/stage-$P/. Copy that folder to stage-$N/ (remove any .git folder in the copy) and widen the copy to the specification. Keep the earlier stage folders unchanged."; fi
 JOB=$F/jobs/stage-$N.md
