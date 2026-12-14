@@ -76,8 +76,18 @@ RETRY_WAITS = (2, 4, 8, 16, 30)
 RETRY_STATUSES = (429, 502, 503, 504)
 
 
+def capture_failure(directory, status, body, keep=12):
+    """Keep the request that got a server error, to replay it by hand; the newest `keep` files stay."""
+    os.makedirs(directory, exist_ok=True)
+    name = "%s-%d.json" % (time.strftime("%H%M%S"), status)
+    with open(os.path.join(directory, name), "wb") as handle:
+        handle.write(body)
+    for old in sorted(os.listdir(directory))[:-keep]:
+        os.remove(os.path.join(directory, old))
+
+
 def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log="", retries=0, wait=time.sleep,
-                 extra_headers=()):
+                 extra_headers=(), capture_dir=""):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
     spent = {"total": 0.0, "calls": 0}
@@ -179,6 +189,8 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usa
                     conn = conn_class(host, timeout=600)
                     conn.request(self.command, target, body=body, headers=headers)
                     response = conn.getresponse()
+                if capture_dir and response.status >= 500 and body:
+                    capture_failure(capture_dir, response.status, body)
                 self.send_response(response.status)
                 for key, value in response.getheaders():
                     if key.lower() not in HOP_BY_HOP:
@@ -233,6 +245,8 @@ def main(argv):
     parser.add_argument("--header", action="append", default=[], metavar="NAME:VALUE",
                         help="add this header to every upstream request that does not already carry it (repeatable), "
                              "for example a longer time limit for slow answers to long prompts")
+    parser.add_argument("--capture-failures", default="", metavar="DIR",
+                        help="keep the request body of each call the upstream could not answer (the newest 12), for a replay")
     parser.add_argument("--usage-log", default=os.environ.get("GATEWAY_USAGE_LOG", ""), metavar="FILE",
                         help="append one JSON line of model and token counts per answered call (no text)")
     args = parser.parse_args(argv)
@@ -242,7 +256,8 @@ def main(argv):
         print("set GATEWAY_BASE_URL and GATEWAY_API_KEY in the environment", file=sys.stderr)
         return 2
     server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log, args.retry,
-                                 extra_headers=tuple(h.split(":", 1) for h in args.header)))
+                                 extra_headers=tuple(h.split(":", 1) for h in args.header),
+                                 capture_dir=args.capture_failures))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()

@@ -254,3 +254,25 @@ class ExtraHeaders(unittest.TestCase):
         finally:
             proxy.shutdown()
             upstream.shutdown()
+
+
+class CaptureFailures(unittest.TestCase):
+    def test_a_request_that_ends_in_a_server_error_is_kept(self):
+        import os
+        import tempfile
+        upstream = serve(Upstream)
+        base = "http://127.0.0.1:%d/v1" % upstream.server_address[1]
+        with tempfile.TemporaryDirectory() as directory:
+            proxy = serve(gateway.make_handler(base, "real-key", "", (), "", 0, time.sleep, (), directory))
+            try:
+                SEEN["flaky"], SEEN["flaky_failures"] = 0, 5
+                conn = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1], timeout=10)
+                conn.request("POST", "/v1/flaky", body=json.dumps({"model": "haiku", "marker": "kept"}))
+                self.assertEqual(conn.getresponse().status, 503)
+                files = os.listdir(directory)
+                self.assertEqual(len(files), 1)
+                self.assertIn(b"kept", open(os.path.join(directory, files[0]), "rb").read())
+                self.assertNotIn(b"real-key", open(os.path.join(directory, files[0]), "rb").read())
+            finally:
+                proxy.shutdown()
+                upstream.shutdown()
