@@ -779,7 +779,89 @@ def handle_summary(handler):
         }
 
 
+def plan_weight(d, adv, day, fix_by):
+    exploited = adv["exploited_day"] is not None and adv["exploited_day"] <= day
+    return (
+        d["criticality"]
+        * adv["severity"]
+        * (10 if exploited else 1)
+        * (5 if day > fix_by else 1)
+    )
+
+
+def choose_upgrades(day, slots):
+    if slots == 0:
+        return []
+    candidates = []
+    for d in sorted(STATE["deployments"], key=lambda x: x["deployment_id"]):
+        if day % 7 not in d["windows"]:
+            continue
+        for running in sorted(d["packages"], key=lambda p: p["package"]):
+            package = running["package"]
+            current = parse_version(running["version"])
+            open_here = []
+            for e in STATE["exposures"]:
+                if e["deployment_id"] != d["deployment_id"]:
+                    continue
+                adv = find_advisory(e["advisory_id"])
+                if adv["package"] == package:
+                    open_here.append((adv, e["fix_by"]))
+            if not open_here:
+                continue
+            best = None
+            for rel in STATE["releases"]:
+                if rel["package"] != package:
+                    continue
+                target = parse_version(rel["version"])
+                if not target > current:
+                    continue
+                closed = [
+                    (adv, fix_by)
+                    for adv, fix_by in open_here
+                    if not in_ranges(target, adv["ranges"])
+                ]
+                if not closed:
+                    continue
+                score = sum(plan_weight(d, adv, day, fix_by) for adv, fix_by in closed)
+                key = (-score, target)
+                if best is None or key < best[0]:
+                    best = (key, rel["version"])
+            if best is not None:
+                candidates.append((best[0][0], d["deployment_id"], package, best[1]))
+    candidates.sort(key=lambda c: (c[0], c[1], c[2]))
+    return [
+        {"deployment_id": dep, "package": pkg, "version": ver}
+        for _, dep, pkg, ver in candidates[:slots]
+    ]
+
+
+def handle_plan(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("ops",))
+    body = read_json(handler)
+    check_keys(body, ["day", "slots"], "plan")
+    day = check_day(body["day"])
+    slots = body["slots"]
+    if not is_int(slots) or not 0 <= slots <= 1000:
+        raise invalid("slots must be an integer from 0 to 1000")
+
+    def produce():
+        with LOCK:
+            check_stale(day)
+            if any(p["day"] == day for p in STATE["plans"]):
+                raise ApiError(409, "already_planned", "a plan already exists for this day")
+            upgrades = choose_upgrades(day, slots)
+            STATE["day"] = day
+            plan = {"day": day, "slots": slots, "upgrades": upgrades}
+            STATE["plans"].append(plan)
+            save_state(STATE)
+            return 201, {"plan": json.loads(json.dumps(plan))}
+
+    return idempotent(handler, caller, "/plans", body, produce)
+
+
 ROUTES = {
+    ("POST", "/plans"): handle_plan,
     ("GET", "/exposures"): handle_exposures,
     ("GET", "/summary"): handle_summary,
     ("POST", "/_test/reset"): handle_reset,
