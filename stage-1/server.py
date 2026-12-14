@@ -322,6 +322,46 @@ def handle_reset(handler):
     return 204, None
 
 
+LIST_KEYS = ("teams", "deployments", "callers", "releases", "advisories", "scans", "exposures", "plans", "retired_tokens")
+
+
+def validate_export(body):
+    if not isinstance(body, dict):
+        raise invalid("export must be an object")
+    expected = set(empty_state())
+    if set(body) != expected:
+        raise invalid("export has the wrong top-level fields")
+    if not is_int(body["day"]) or body["day"] < 0:
+        raise invalid("day must be an integer 0 or more")
+    for key in LIST_KEYS:
+        if not isinstance(body[key], list) or not all(isinstance(x, dict) for x in body[key]):
+            raise invalid(f"{key} must be a list of objects")
+    if not isinstance(body["idempotency"], dict):
+        raise invalid("idempotency must be an object")
+    for entry in body["idempotency"].values():
+        if not isinstance(entry, dict):
+            raise invalid("idempotency entries must be objects")
+        if not isinstance(entry.get("fingerprint"), str) or not is_int(entry.get("status")):
+            raise invalid("idempotency entry is malformed")
+        if not isinstance(entry.get("payload"), (dict, type(None))):
+            raise invalid("idempotency payload must be an object or null")
+    return body
+
+
+def handle_export(handler):
+    with LOCK:
+        return 200, json.loads(json.dumps(STATE))
+
+
+def handle_import(handler):
+    body = validate_export(read_json(handler))
+    with LOCK:
+        STATE.clear()
+        STATE.update(json.loads(json.dumps(body)))
+        save_state(STATE)
+    return 204, None
+
+
 def handle_tokens(handler):
     caller = authenticate(handler.headers)
     require_kind(caller, ("ops",))
@@ -865,6 +905,8 @@ ROUTES = {
     ("GET", "/exposures"): handle_exposures,
     ("GET", "/summary"): handle_summary,
     ("POST", "/_test/reset"): handle_reset,
+    ("GET", "/_test/export"): handle_export,
+    ("POST", "/_test/import"): handle_import,
     ("POST", "/tokens"): handle_tokens,
     ("POST", "/releases"): handle_releases,
     ("POST", "/advisories"): handle_advisories,
