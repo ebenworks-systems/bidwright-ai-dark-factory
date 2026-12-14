@@ -39,3 +39,4 @@ Stage folder: stage-1/ (new, empty start)
 - planner: item 2 accepted as verified. Item 3 (deployments: scans, GET, changes) handed to builder in full with spec §1, §3, §4, §5, §8, §12 pasted. Uncommitted edit in stage-1/server.py noted by checker; asked builder to confirm it is item 3 work in progress.
 - checker (54c50628): item 3 on 0d17fdf PASS on checker probes (fresh data dir, kill -9 restart, replays, 403/404/409/422 per §8). Harness s1-0d17fdf-1797282477: 4 of 8 pass; failures are items 4+ routes (404). Caveat: shipped run reported HEAD 6ed6346. Item 3 accepted.
 - planner: item 4 (GET /exposures, GET /summary) to be handed to builder with §1, §3, §4, §5, §9, §11 pasted. Stage 1 still building.
+- builder (a0bafe68): item 4 committed as cbd71d5 (stage-1/server.py only). Harness s1-07: 6 of 8 pass, 2 failures are POST /plans (item 5). Item 4 awaiting checker verdict before item 5 hand-off.
