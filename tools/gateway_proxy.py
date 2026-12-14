@@ -13,7 +13,11 @@ Environment:
                      of a call (for example cost_usd); the proxy then logs a running total
                      (same as --cost-field); each cost line ends with the model the request named
 
-Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT] [--usage-log FILE]
+Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT] [--usage-log FILE] [--retry N]
+
+--retry N: when the upstream answers 429, 502, 503 or 504 before it has sent anything back, ask again up to N more times
+(waits of 2, 4, 8, 16 s and then 30 s), so a short outage or a busy provider costs seconds and not the agent's own long
+retry wait. Only the final answer reaches the agent. Each retry is one line in the error log.
 
 --usage-log FILE: append one JSON line per answered call with the time, the model the request
 named, the model that answered, the prompt, completion and cached token counts and the cost.
@@ -36,6 +40,7 @@ import os
 import re
 import sys
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -67,7 +72,11 @@ def parse_usage(head, tail):
             "cache_write_tokens": last_int("cache_write_tokens")}
 
 
-def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log=""):
+RETRY_WAITS = (2, 4, 8, 16, 30)
+RETRY_STATUSES = (429, 502, 503, 504)
+
+
+def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log="", retries=0, wait=time.sleep):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
     spent = {"total": 0.0, "calls": 0}
@@ -155,6 +164,16 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usa
             try:
                 conn.request(self.command, target, body=body, headers=headers)
                 response = conn.getresponse()
+                for attempt in range(retries):
+                    if response.status not in RETRY_STATUSES:
+                        break
+                    sys.stderr.write("retry %d status %d model %s: %s\n" % (
+                        attempt + 1, response.status, model, error_excerpt(response.read(300), api_key)))
+                    conn.close()
+                    wait(RETRY_WAITS[min(attempt, len(RETRY_WAITS) - 1)])
+                    conn = conn_class(host, timeout=600)
+                    conn.request(self.command, target, body=body, headers=headers)
+                    response = conn.getresponse()
                 self.send_response(response.status)
                 for key, value in response.getheaders():
                     if key.lower() not in HOP_BY_HOP:
@@ -204,6 +223,8 @@ def main(argv):
                         help="name of a JSON field in the response that carries the cost of a call; when set, a running total is logged")
     parser.add_argument("--null-temperature", action="append", default=[], metavar="TEXT",
                         help="send temperature null for any request whose model name contains TEXT (repeatable)")
+    parser.add_argument("--retry", type=int, default=int(os.environ.get("GATEWAY_RETRY", "0")), metavar="N",
+                        help="ask the upstream again up to N times when it answers 429, 502, 503 or 504 before sending anything back")
     parser.add_argument("--usage-log", default=os.environ.get("GATEWAY_USAGE_LOG", ""), metavar="FILE",
                         help="append one JSON line of model and token counts per answered call (no text)")
     args = parser.parse_args(argv)
@@ -212,7 +233,7 @@ def main(argv):
     if not base or not key:
         print("set GATEWAY_BASE_URL and GATEWAY_API_KEY in the environment", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log, args.retry))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()

@@ -33,6 +33,16 @@ class Upstream(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.05)
             return
+        if self.path.endswith("/flaky"):
+            SEEN["flaky"] = SEEN.get("flaky", 0) + 1
+            code = 503 if SEEN["flaky"] <= SEEN.get("flaky_failures", 2) else 200
+            payload = json.dumps({"error": "all providers failed"} if code == 503 else {"ok": True, "cost_usd": 0.5}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.path.endswith("/fail"):
             payload = json.dumps({"error": "overloaded, retry later (sent key real-key)"}).encode()
             self.send_response(503)
@@ -180,3 +190,41 @@ class GatewayProxy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Retry(unittest.TestCase):
+    def ask(self, proxy_port):
+        conn = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=10)
+        conn.request("POST", "/v1/flaky", body=json.dumps({"model": "haiku"}))
+        response = conn.getresponse()
+        return response.status, response.read()
+
+    def test_a_busy_upstream_is_asked_again_and_only_the_last_answer_reaches_the_agent(self):
+        upstream = serve(Upstream)
+        waits = []
+        base = "http://127.0.0.1:%d/v1" % upstream.server_address[1]
+        proxy = serve(gateway.make_handler(base, "real-key", "", (), "", 3, waits.append))
+        try:
+            SEEN["flaky"], SEEN["flaky_failures"] = 0, 2
+            status, body = self.ask(proxy.server_address[1])
+            self.assertEqual(status, 200)
+            self.assertEqual(SEEN["flaky"], 3)
+            self.assertEqual(waits, [2, 4])
+            SEEN["flaky"], SEEN["flaky_failures"] = 0, 9
+            status, body = self.ask(proxy.server_address[1])
+            self.assertEqual(status, 503)
+            self.assertEqual(SEEN["flaky"], 4)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()
+
+    def test_without_retries_the_first_503_is_the_answer(self):
+        upstream = serve(Upstream)
+        proxy = serve(gateway.make_handler("http://127.0.0.1:%d/v1" % upstream.server_address[1], "real-key"))
+        try:
+            SEEN["flaky"], SEEN["flaky_failures"] = 0, 1
+            self.assertEqual(self.ask(proxy.server_address[1])[0], 503)
+            self.assertEqual(SEEN["flaky"], 1)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()
