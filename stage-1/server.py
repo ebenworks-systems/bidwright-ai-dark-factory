@@ -489,6 +489,136 @@ def handle_get_advisory(handler, advisory_id):
         return 200, {"advisory": dict(adv)}
 
 
+def find_deployment(deployment_id):
+    for d in STATE["deployments"]:
+        if d["deployment_id"] == deployment_id:
+            return d
+    raise ApiError(404, "not_found", "unknown deployment")
+
+
+def visible_deployment(caller, deployment_id):
+    d = find_deployment(deployment_id)
+    if caller["kind"] == "team" and d["team_id"] != caller["team_id"]:
+        raise ApiError(404, "not_found", "unknown deployment")
+    return d
+
+
+def path_id(value):
+    if not isinstance(value, str) or not ID_RE.match(value):
+        raise ApiError(404, "not_found", "unknown id in path")
+    return value
+
+
+def check_windows(windows):
+    if not isinstance(windows, list) or not windows:
+        raise invalid("windows must be a non-empty list")
+    if not all(is_int(w) and 0 <= w <= 6 for w in windows):
+        raise invalid("windows must hold integers from 0 to 6")
+    if len(set(windows)) != len(windows):
+        raise invalid("windows must be distinct")
+    return sorted(windows)
+
+
+def check_criticality(value):
+    if not is_int(value) or not 1 <= value <= 5:
+        raise invalid("criticality must be an integer from 1 to 5")
+    return value
+
+
+def deployment_view(d):
+    return {
+        "deployment_id": d["deployment_id"],
+        "team_id": d["team_id"],
+        "criticality": d["criticality"],
+        "windows": list(d["windows"]),
+        "packages": [dict(p) for p in d["packages"]],
+        "last_scan_day": d["last_scan_day"],
+    }
+
+
+def handle_scan(handler, deployment_id):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("scanner",))
+    path_id(deployment_id)
+    find_deployment(deployment_id)
+    body = read_json(handler)
+    check_keys(body, ["day", "packages"], "scan")
+    day = check_day(body["day"])
+    packages = body["packages"]
+    if not isinstance(packages, list):
+        raise invalid("packages must be a list")
+    seen = set()
+    checked = []
+    for item in packages:
+        check_keys(item, ["package", "version"], "package")
+        package = check_package(item["package"])
+        check_version(item["version"])
+        if package in seen:
+            raise invalid("a package is listed twice")
+        seen.add(package)
+        checked.append({"package": package, "version": item["version"]})
+    path = f"/deployments/{deployment_id}/scans"
+
+    def produce():
+        check_stale(day)
+        released = {(r["package"], r["version"]) for r in STATE["releases"]}
+        for item in checked:
+            if (item["package"], item["version"]) not in released:
+                raise ApiError(409, "unknown_release", "package and version are not released")
+        d = find_deployment(deployment_id)
+        STATE["day"] = day
+        d["packages"] = sorted(checked, key=lambda p: p["package"])
+        d["last_scan_day"] = day
+        save_state(STATE)
+        return 200, {"deployment": deployment_view(d)}
+
+    return idempotent(handler, caller, path, body, produce)
+
+
+def handle_get_deployment(handler, deployment_id):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("team", "ops"))
+    path_id(deployment_id)
+    with LOCK:
+        d = visible_deployment(caller, deployment_id)
+        return 200, {"deployment": deployment_view(d)}
+
+
+def handle_change(handler, deployment_id):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("ops",))
+    path_id(deployment_id)
+    find_deployment(deployment_id)
+    body = read_json(handler)
+    if not isinstance(body, dict):
+        raise invalid("change must be an object")
+    allowed = {"day", "criticality", "windows"}
+    extra = set(body) - allowed
+    if extra:
+        raise invalid(f"change has unexpected fields: {sorted(extra)}")
+    if "day" not in body:
+        raise invalid("change is missing day")
+    if "criticality" not in body and "windows" not in body:
+        raise invalid("change must carry criticality or windows")
+    day = check_day(body["day"])
+    fields = {}
+    if "criticality" in body:
+        fields["criticality"] = check_criticality(body["criticality"])
+    if "windows" in body:
+        fields["windows"] = check_windows(body["windows"])
+    path = f"/deployments/{deployment_id}/changes"
+
+    def produce():
+        check_stale(day)
+        d = find_deployment(deployment_id)
+        STATE["day"] = day
+        d.update(fields)
+        save_state(STATE)
+        return 200, {"deployment": deployment_view(d)}
+
+    return idempotent(handler, caller, path, body, produce)
+
+
 ROUTES = {
     ("POST", "/_test/reset"): handle_reset,
     ("POST", "/tokens"): handle_tokens,
@@ -496,6 +626,9 @@ ROUTES = {
     ("POST", "/advisories"): handle_advisories,
     ("GET", "/advisories/{id}"): handle_get_advisory,
     ("POST", "/advisories/{id}/exploited"): handle_advisory_exploited,
+    ("GET", "/deployments/{id}"): handle_get_deployment,
+    ("POST", "/deployments/{id}/scans"): handle_scan,
+    ("POST", "/deployments/{id}/changes"): handle_change,
 }
 
 
@@ -507,6 +640,12 @@ def match_route(method, path):
         return ROUTES[("GET", "/advisories/{id}")], (parts[2],)
     if method == "POST" and len(parts) == 4 and parts[1] == "advisories" and parts[3] == "exploited":
         return ROUTES[("POST", "/advisories/{id}/exploited")], (parts[2],)
+    if method == "GET" and len(parts) == 3 and parts[1] == "deployments":
+        return ROUTES[("GET", "/deployments/{id}")], (parts[2],)
+    if method == "POST" and len(parts) == 4 and parts[1] == "deployments" and parts[3] == "scans":
+        return ROUTES[("POST", "/deployments/{id}/scans")], (parts[2],)
+    if method == "POST" and len(parts) == 4 and parts[1] == "deployments" and parts[3] == "changes":
+        return ROUTES[("POST", "/deployments/{id}/changes")], (parts[2],)
     return None, ()
 
 
