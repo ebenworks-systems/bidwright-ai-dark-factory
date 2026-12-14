@@ -1,0 +1,22 @@
+# Stage ledger: exposure, stage 1
+
+Spec: starfield-buildathon-2026/challenges/exposure/spec/stage-1.md (read at stage start, 2026-12-15 05:02 +09:00)
+Stage folder: stage-1/ (new, empty start)
+
+## Assumptions
+- The result repository's existing tooling folders (mandates, operator, tests, tools) are not part of the stage. Stage 1 folder is self-contained.
+- Storage is unrestricted; the service persists state to a file in the stage's data directory so it survives a container restart.
+- Stage 1 is the full HTTP surface of §1-§14 of the spec, since the spec defines one stage.
+
+## Work items (dependency order)
+1. Skeleton: HTTP server, GET /health, error envelope, Bearer auth for caller roles, POST /_test/reset, persistence file, Dockerfile, RUN.md.
+2. Tokens (POST /tokens), releases (POST /releases), advisories (POST/GET /advisories, POST /advisories/{id}/exploited), days (stale_time), Idempotency-Key handling (§12).
+3. Deployments: scans (POST /deployments/{id}/scans), GET /deployments/{id}, changes (POST /deployments/{id}/changes).
+4. Exposures (GET /exposures with paging and filters) and summary (GET /summary) with weights.
+5. Plans (POST /plans) with the §14 policy and per-day uniqueness; upgrade rules of §1 rules 3-4.
+6. State transfer: GET /_test/export and POST /_test/import (§13), and the restart-durability check.
+
+## Stage status
+| Stage | Status | Started | Ended | Commit | Evidence |
+|---|---|---|---|---|---|
+| 1 | building | 2026-12-15 05:02 +09:00 | | | |
