@@ -19,7 +19,7 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | item 1 passed; item 2 building (1 of 6 done) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1; 923894a before the RUN.md change) | builder reports docker build, /health, reset 204/422, restart survival; 401 path not yet exercised |
+| 1 | item 1 passed; item 2 committed, checking (2 of 6 committed) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2, checking) | item 1: checker verified on 05f99d5. item 2: builder reports build, auth 401/403, idempotency incl. restart, stale_time 409; checker run pending |
 
 ## Log
 - checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
@@ -29,3 +29,4 @@ Stage folder: stage-1/ (new, empty start)
 - 05:02 hand-off item 1 sent with an empty spec (shell expansion error); corrected hand-off with full spec sent the same minute. Builder used the corrected one.
 - 05:04 builder committed item 1 as 923894a; checker to run harness.
 - builder re-committed item 1 as 05f99d5 (RUN.md state-layout section only); re-handed to checker on 05f99d5.
+- 05:58 builder committed item 2 as c274ffc (stage-1/server.py only); handed to checker. Item 3 not yet sent.
