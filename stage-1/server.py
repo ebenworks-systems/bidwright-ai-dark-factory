@@ -11,7 +11,9 @@ DATA_DIR = os.environ.get("DATA_DIR", os.path.join(APP_DIR, "data"))
 STATE_FILE = os.path.join(DATA_DIR, "state.json")
 
 ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-LOCK = threading.Lock()
+PKG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+VER_PART_RE = re.compile(r"^(0|[1-9][0-9]{0,8})$")
+LOCK = threading.RLock()
 
 STATUS_TEXT = {
     200: "OK",
@@ -48,6 +50,8 @@ def empty_state():
         "advisories": [],
         "scans": [],
         "plans": [],
+        "retired_tokens": [],
+        "idempotency": {},
     }
 
 
@@ -75,6 +79,8 @@ def save_state(state):
 
 
 STATE = load_state()
+STATE.setdefault("retired_tokens", [])
+STATE.setdefault("idempotency", {})
 
 
 def is_int(value):
@@ -102,6 +108,50 @@ def check_keys(obj, allowed, what):
         raise invalid(f"{what} has unexpected fields: {sorted(extra)}")
     if missing:
         raise invalid(f"{what} is missing fields: {sorted(missing)}")
+
+
+def check_day(value):
+    if not is_int(value) or value < 0:
+        raise invalid("day must be an integer 0 or more")
+    return value
+
+
+def check_package(value):
+    if not isinstance(value, str) or not PKG_RE.match(value):
+        raise invalid("package name is not valid")
+    return value
+
+
+def parse_version(value):
+    if not isinstance(value, str):
+        raise invalid("version must be a string")
+    parts = value.split(".")
+    if len(parts) != 3 or not all(VER_PART_RE.match(p) for p in parts):
+        raise invalid("version must be MAJOR.MINOR.PATCH")
+    return tuple(int(p) for p in parts)
+
+
+def version_text(value):
+    return ".".join(str(p) for p in value)
+
+
+def check_version(value):
+    parse_version(value)
+    return value
+
+
+def validate_range(item):
+    check_keys(item, ["introduced", "fixed"], "range")
+    intro = item["introduced"]
+    fixed = item["fixed"]
+    if intro is not None:
+        check_version(intro)
+    if fixed is not None:
+        check_version(fixed)
+    if intro is not None and fixed is not None:
+        if not parse_version(intro) < parse_version(fixed):
+            raise invalid("range introduced must be older than fixed")
+    return {"introduced": intro, "fixed": fixed}
 
 
 def validate_reset(body):
@@ -196,6 +246,11 @@ def authenticate(headers):
     raise ApiError(401, "unauthenticated", "missing or unknown token")
 
 
+def require_kind(caller, kinds):
+    if caller["kind"] not in kinds:
+        raise ApiError(403, "forbidden", "this caller may not make this call")
+
+
 def read_json(handler):
     length = handler.headers.get("Content-Length")
     try:
@@ -211,6 +266,50 @@ def read_json(handler):
         raise invalid("body is not valid JSON")
 
 
+def read_idempotency_key(handler):
+    key = handler.headers.get("Idempotency-Key")
+    if key is None or not (1 <= len(key) <= 200):
+        raise invalid("Idempotency-Key header must be 1 to 200 characters")
+    return key
+
+
+def error_payload(err):
+    return {"error": {"code": err.code, "message": err.message}}
+
+
+def idempotent(handler, caller, path, body, produce):
+    key = read_idempotency_key(handler)
+    scope = caller["kind"] + ":" + (caller.get("team_id") or "")
+    store_key = scope + "|" + key
+    fingerprint = path + "\n" + json.dumps(body, sort_keys=True, separators=(",", ":"))
+    with LOCK:
+        entry = STATE["idempotency"].get(store_key)
+        if entry is not None:
+            if entry["fingerprint"] != fingerprint:
+                raise ApiError(409, "idempotency_key_reuse", "key reused with a different request")
+            return entry["status"], entry["payload"]
+        try:
+            status, payload = produce()
+        except ApiError as err:
+            status, payload = err.status, error_payload(err)
+        STATE["idempotency"][store_key] = {
+            "fingerprint": fingerprint,
+            "status": status,
+            "payload": payload,
+        }
+        save_state(STATE)
+        return status, payload
+
+
+def check_stale(day):
+    if day < STATE["day"]:
+        raise ApiError(409, "stale_time", "day is older than the highest accepted day")
+
+
+def accept_day(day):
+    check_stale(day)
+
+
 def handle_reset(handler):
     body = read_json(handler)
     new_state = validate_reset(body)
@@ -221,9 +320,194 @@ def handle_reset(handler):
     return 204, None
 
 
+def handle_tokens(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("ops",))
+    body = read_json(handler)
+    if not isinstance(body, dict):
+        raise invalid("token request must be an object")
+    allowed = {"team_id", "role", "feed", "scanner", "token", "day"}
+    extra = set(body) - allowed
+    if extra:
+        raise invalid(f"token request has unexpected fields: {sorted(extra)}")
+    named = [k for k in ("team_id", "role", "feed", "scanner") if k in body]
+    if len(named) != 1:
+        raise invalid("body must name exactly one of role, feed, scanner or team_id")
+    check_keys_present = [k for k in ("token", "day") if k not in body]
+    if check_keys_present:
+        raise invalid(f"token request is missing fields: {check_keys_present}")
+    if named[0] == "team_id":
+        kind = "team"
+        team_id = check_id(body["team_id"], "team_id")
+    elif named[0] == "role":
+        if body["role"] not in ("feed", "scanner"):
+            raise invalid("role must be feed or scanner")
+        kind = body["role"]
+        team_id = None
+    else:
+        if body[named[0]] is not True:
+            raise invalid(f"{named[0]} must be true")
+        kind = named[0]
+        team_id = None
+    token = check_token(body["token"], "token")
+    day = check_day(body["day"])
+    path = "/tokens"
+
+    def produce():
+        check_stale(day)
+        if kind == "team" and not any(t["team_id"] == team_id for t in STATE["teams"]):
+            raise ApiError(404, "not_found", "unknown team")
+        held = {c["token"] for c in STATE["callers"]} | set(STATE["retired_tokens"])
+        if token in held:
+            raise ApiError(409, "token_taken", "token is already held or was held")
+        STATE["day"] = day
+        kept = []
+        for c in STATE["callers"]:
+            if c["kind"] == kind and (kind != "team" or c.get("team_id") == team_id):
+                STATE["retired_tokens"].append(c["token"])
+            else:
+                kept.append(c)
+        entry = {"kind": kind, "token": token}
+        if kind == "team":
+            entry["team_id"] = team_id
+            answer = {"team_id": team_id, "day": day}
+        else:
+            answer = {"role": kind, "day": day}
+        kept.append(entry)
+        STATE["callers"] = kept
+        save_state(STATE)
+        return 200, {"token": answer}
+
+    return idempotent(handler, caller, path, body, produce)
+
+
+def handle_releases(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("feed",))
+    body = read_json(handler)
+    check_keys(body, ["package", "version", "day"], "release")
+    package = check_package(body["package"])
+    check_version(body["version"])
+    day = check_day(body["day"])
+
+    def produce():
+        with LOCK:
+            check_stale(day)
+            for r in STATE["releases"]:
+                if r["package"] == package and r["version"] == body["version"]:
+                    raise ApiError(409, "already_released", "package and version are already released")
+            STATE["day"] = day
+            release = {"package": package, "version": body["version"], "day": day}
+            STATE["releases"].append(release)
+            save_state(STATE)
+            return 201, {"release": dict(release)}
+
+    return idempotent(handler, caller, "/releases", body, produce)
+
+
+def handle_advisories(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("feed",))
+    body = read_json(handler)
+    check_keys(
+        body,
+        ["advisory_id", "package", "ranges", "severity", "likelihood", "day"],
+        "advisory",
+    )
+    advisory_id = check_id(body["advisory_id"], "advisory_id")
+    package = check_package(body["package"])
+    ranges = body["ranges"]
+    if not isinstance(ranges, list) or not 1 <= len(ranges) <= 10:
+        raise invalid("ranges must hold 1 to 10 ranges")
+    ranges = [validate_range(r) for r in ranges]
+    severity = body["severity"]
+    if not is_int(severity) or not 0 <= severity <= 100:
+        raise invalid("severity must be an integer from 0 to 100")
+    likelihood = body["likelihood"]
+    if not is_int(likelihood) or not 0 <= likelihood <= 1000:
+        raise invalid("likelihood must be an integer from 0 to 1000")
+    day = check_day(body["day"])
+
+    def produce():
+        with LOCK:
+            check_stale(day)
+            if any(a["advisory_id"] == advisory_id for a in STATE["advisories"]):
+                raise ApiError(409, "already_exists", "advisory_id is already known")
+            STATE["day"] = day
+            advisory = {
+                "advisory_id": advisory_id,
+                "package": package,
+                "ranges": ranges,
+                "severity": severity,
+                "likelihood": likelihood,
+                "published_day": day,
+                "exploited_day": None,
+            }
+            STATE["advisories"].append(advisory)
+            save_state(STATE)
+            return 201, {"advisory": dict(advisory)}
+
+    return idempotent(handler, caller, "/advisories", body, produce)
+
+
+def find_advisory(advisory_id):
+    for a in STATE["advisories"]:
+        if a["advisory_id"] == advisory_id:
+            return a
+    raise ApiError(404, "not_found", "unknown advisory")
+
+
+def handle_advisory_exploited(handler, advisory_id):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("feed",))
+    check_id(advisory_id, "advisory_id")
+    body = read_json(handler)
+    check_keys(body, ["day"], "exploited")
+    day = check_day(body["day"])
+    path = f"/advisories/{advisory_id}/exploited"
+
+    def produce():
+        with LOCK:
+            adv = find_advisory(advisory_id)
+            check_stale(day)
+            if adv["exploited_day"] is not None:
+                raise ApiError(409, "already_exploited", "advisory is already flagged exploited")
+            STATE["day"] = day
+            adv["exploited_day"] = day
+            save_state(STATE)
+            return 200, {"advisory": dict(adv)}
+
+    return idempotent(handler, caller, path, body, produce)
+
+
+def handle_get_advisory(handler, advisory_id):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("ops",))
+    check_id(advisory_id, "advisory_id")
+    with LOCK:
+        adv = find_advisory(advisory_id)
+        return 200, {"advisory": dict(adv)}
+
+
 ROUTES = {
     ("POST", "/_test/reset"): handle_reset,
+    ("POST", "/tokens"): handle_tokens,
+    ("POST", "/releases"): handle_releases,
+    ("POST", "/advisories"): handle_advisories,
+    ("GET", "/advisories/{id}"): handle_get_advisory,
+    ("POST", "/advisories/{id}/exploited"): handle_advisory_exploited,
 }
+
+
+def match_route(method, path):
+    if (method, path) in ROUTES:
+        return ROUTES[(method, path)], ()
+    parts = path.split("/")
+    if method == "GET" and len(parts) == 3 and parts[1] == "advisories":
+        return ROUTES[("GET", "/advisories/{id}")], (parts[2],)
+    if method == "POST" and len(parts) == 4 and parts[1] == "advisories" and parts[3] == "exploited":
+        return ROUTES[("POST", "/advisories/{id}/exploited")], (parts[2],)
+    return None, ()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -251,14 +535,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if method == "GET" and path == "/health":
                 return self.send_json(200, {"status": "ok"})
-            handler = ROUTES.get((method, path))
+            handler, args = match_route(method, path)
             if handler is None:
-                if method == "GET" and path.startswith("/_test/"):
-                    raise ApiError(404, "not_found", "no such route")
                 if path.startswith("/_test/"):
                     raise ApiError(405, "method_not_allowed", "method not allowed")
                 raise ApiError(404, "not_found", "no such route")
-            status, payload = handler(self)
+            status, payload = handler(self, *args)
             return self.send_json(status, payload)
         except ApiError as err:
             return self.send_error_envelope(err.status, err.code, err.message)
