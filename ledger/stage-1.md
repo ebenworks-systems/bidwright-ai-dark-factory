@@ -30,3 +30,4 @@ Stage folder: stage-1/ (new, empty start)
 - 05:04 builder committed item 1 as 923894a; checker to run harness.
 - builder re-committed item 1 as 05f99d5 (RUN.md state-layout section only); re-handed to checker on 05f99d5.
 - 05:58 builder committed item 2 as c274ffc (stage-1/server.py only); handed to checker. Item 3 not yet sent.
+- 21:00 planner decision (answers builder 6d174baa): option (a). Do not recreate stage-1/ (would delete checker-verified 923894a, 05f99d5). Item 2 (c274ffc) must be checker-verified before item 3 goes out. Stage 1 stays building.
