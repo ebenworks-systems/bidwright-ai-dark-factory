@@ -13,7 +13,7 @@ Environment:
                      of a call (for example cost_usd); the proxy then logs a running total
                      (same as --cost-field); each cost line ends with the model the request named
 
-Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT] [--usage-log FILE] [--retry N]
+Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT] [--usage-log FILE] [--retry N] [--header NAME:VALUE]
 
 --retry N: when the upstream answers 429, 502, 503 or 504 before it has sent anything back, ask again up to N more times
 (waits of 2, 4, 8, 16 s and then 30 s), so a short outage or a busy provider costs seconds and not the agent's own long
@@ -76,7 +76,8 @@ RETRY_WAITS = (2, 4, 8, 16, 30)
 RETRY_STATUSES = (429, 502, 503, 504)
 
 
-def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log="", retries=0, wait=time.sleep):
+def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log="", retries=0, wait=time.sleep,
+                 extra_headers=()):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
     spent = {"total": 0.0, "calls": 0}
@@ -158,6 +159,10 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usa
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
             headers["Authorization"] = "Bearer " + api_key
             headers["Accept-Encoding"] = "identity"
+            present = {k.lower() for k in headers}
+            for name, value in extra_headers:
+                if name.lower() not in present:
+                    headers[name] = value
             target = base_path + self.path[len("/v1"):]
             conn_class = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
             conn = conn_class(host, timeout=600)
@@ -225,6 +230,9 @@ def main(argv):
                         help="send temperature null for any request whose model name contains TEXT (repeatable)")
     parser.add_argument("--retry", type=int, default=int(os.environ.get("GATEWAY_RETRY", "0")), metavar="N",
                         help="ask the upstream again up to N times when it answers 429, 502, 503 or 504 before sending anything back")
+    parser.add_argument("--header", action="append", default=[], metavar="NAME:VALUE",
+                        help="add this header to every upstream request that does not already carry it (repeatable), "
+                             "for example a longer time limit for slow answers to long prompts")
     parser.add_argument("--usage-log", default=os.environ.get("GATEWAY_USAGE_LOG", ""), metavar="FILE",
                         help="append one JSON line of model and token counts per answered call (no text)")
     args = parser.parse_args(argv)
@@ -233,7 +241,8 @@ def main(argv):
     if not base or not key:
         print("set GATEWAY_BASE_URL and GATEWAY_API_KEY in the environment", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log, args.retry))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log, args.retry,
+                                 extra_headers=tuple(h.split(":", 1) for h in args.header)))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()

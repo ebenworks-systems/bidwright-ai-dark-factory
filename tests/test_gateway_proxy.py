@@ -33,6 +33,14 @@ class Upstream(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.05)
             return
+        if self.path.endswith("/headers"):
+            payload = json.dumps({"deadline": self.headers.get("x-test-deadline")}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.path.endswith("/flaky"):
             SEEN["flaky"] = SEEN.get("flaky", 0) + 1
             code = 503 if SEEN["flaky"] <= SEEN.get("flaky_failures", 2) else 200
@@ -225,6 +233,24 @@ class Retry(unittest.TestCase):
             SEEN["flaky"], SEEN["flaky_failures"] = 0, 1
             self.assertEqual(self.ask(proxy.server_address[1])[0], 503)
             self.assertEqual(SEEN["flaky"], 1)
+        finally:
+            proxy.shutdown()
+            upstream.shutdown()
+
+
+class ExtraHeaders(unittest.TestCase):
+    def ask(self, proxy_port, headers):
+        conn = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=10)
+        conn.request("POST", "/v1/headers", body=json.dumps({"model": "haiku"}), headers=headers)
+        return json.loads(conn.getresponse().read())["deadline"]
+
+    def test_a_configured_header_is_added_unless_the_caller_sent_its_own(self):
+        upstream = serve(Upstream)
+        base = "http://127.0.0.1:%d/v1" % upstream.server_address[1]
+        proxy = serve(gateway.make_handler(base, "real-key", "", (), "", 0, time.sleep, (("X-Test-Deadline", "150"),)))
+        try:
+            self.assertEqual(self.ask(proxy.server_address[1], {}), "150")
+            self.assertEqual(self.ask(proxy.server_address[1], {"x-test-deadline": "20"}), "20")
         finally:
             proxy.shutdown()
             upstream.shutdown()
