@@ -51,7 +51,6 @@ def empty_state():
         "scans": [],
         "exposures": [],
         "plans": [],
-        "exposures": [],
         "retired_tokens": [],
         "idempotency": {},
     }
@@ -83,7 +82,6 @@ def save_state(state):
 STATE = load_state()
 STATE.setdefault("retired_tokens", [])
 STATE.setdefault("idempotency", {})
-STATE.setdefault("exposures", [])
 STATE.setdefault("exposures", [])
 
 
@@ -489,8 +487,6 @@ def handle_advisories(handler):
             }
             STATE["advisories"].append(advisory)
             for d in STATE["deployments"]:
-                sync_deployment(d, day)
-            for d in STATE["deployments"]:
                 refresh_exposures(d, day)
             save_state(STATE)
             return 201, {"advisory": dict(advisory)}
@@ -617,7 +613,6 @@ def handle_scan(handler, deployment_id):
         STATE["day"] = day
         d["packages"] = sorted(checked, key=lambda p: p["package"])
         d["last_scan_day"] = day
-        sync_deployment(d, day)
         refresh_exposures(d, day)
         save_state(STATE)
         return 200, {"deployment": deployment_view(d)}
@@ -905,144 +900,6 @@ def handle_plan(handler):
     return idempotent(handler, caller, "/plans", body, produce)
 
 
-def fix_days(severity):
-    if severity >= 90:
-        return 7
-    if severity >= 70:
-        return 30
-    if severity >= 40:
-        return 90
-    return 180
-
-
-def version_in(version, ranges):
-    v = parse_version(version)
-    for r in ranges:
-        lo = r["introduced"]
-        hi = r["fixed"]
-        if (lo is None or v >= parse_version(lo)) and (hi is None or v < parse_version(hi)):
-            return True
-    return False
-
-
-def sync_deployment(d, day):
-    running = {}
-    for p in d["packages"]:
-        for adv in STATE["advisories"]:
-            if adv["package"] == p["package"] and version_in(p["version"], adv["ranges"]):
-                running[adv["advisory_id"]] = (p["version"], adv)
-    kept = []
-    seen = set()
-    for e in STATE["exposures"]:
-        if e["deployment_id"] != d["deployment_id"]:
-            kept.append(e)
-        elif e["advisory_id"] in running:
-            e["version"] = running[e["advisory_id"]][0]
-            seen.add(e["advisory_id"])
-            kept.append(e)
-    for adv_id, (ver, adv) in running.items():
-        if adv_id in seen:
-            continue
-        kept.append({
-            "deployment_id": d["deployment_id"],
-            "advisory_id": adv_id,
-            "package": adv["package"],
-            "version": ver,
-            "opened_day": day,
-            "fix_by": day + fix_days(adv["severity"]),
-        })
-    STATE["exposures"] = kept
-
-
-def exposure_view(e, advs):
-    adv = advs[e["advisory_id"]]
-    return {
-        "deployment_id": e["deployment_id"],
-        "advisory_id": e["advisory_id"],
-        "package": e["package"],
-        "version": e["version"],
-        "opened_day": e["opened_day"],
-        "fix_by": e["fix_by"],
-        "exploited": adv["exploited_day"] is not None,
-        "overdue": STATE["day"] > e["fix_by"],
-    }
-
-
-def weight(e, day, deps, advs):
-    crit = deps[e["deployment_id"]]["criticality"]
-    adv = advs[e["advisory_id"]]
-    mult = 10 if adv["exploited_day"] is not None and adv["exploited_day"] <= day else 1
-    late = 5 if day > e["fix_by"] else 1
-    return crit * adv["severity"] * mult * late
-
-
-def parse_exposure_query(handler):
-    params = parse_qs(urlsplit(handler.path).query, keep_blank_values=True)
-    for values in params.values():
-        if len(values) > 1:
-            raise invalid("query parameters must not repeat")
-    limit = 100
-    if "limit" in params:
-        raw = params["limit"][0]
-        if not re.fullmatch(r"[0-9]{1,4}", raw) or not 1 <= int(raw) <= 500:
-            raise invalid("limit must be an integer from 1 to 500")
-        limit = int(raw)
-    after = None
-    if "after" in params:
-        parts = params["after"][0].split("/")
-        if len(parts) != 2 or not all(ID_RE.match(p) for p in parts):
-            raise invalid("after must be <deployment_id>/<advisory_id>")
-        after = (parts[0], parts[1])
-    deployment_id = params["deployment_id"][0] if "deployment_id" in params else None
-    return deployment_id, limit, after
-
-
-def handle_exposures(handler):
-    caller = authenticate(handler.headers)
-    require_kind(caller, ("team", "ops"))
-    deployment_id, limit, after = parse_exposure_query(handler)
-    with LOCK:
-        deps = {d["deployment_id"]: d for d in STATE["deployments"]}
-        advs = {a["advisory_id"]: a for a in STATE["advisories"]}
-
-        def visible(dep_id):
-            if caller["kind"] == "ops":
-                return True
-            return deps[dep_id]["team_id"] == caller["team_id"]
-
-        if deployment_id is not None:
-            if deployment_id not in deps or not visible(deployment_id):
-                raise ApiError(404, "not_found", "unknown deployment")
-        rows = [e for e in STATE["exposures"] if visible(e["deployment_id"])]
-        if deployment_id is not None:
-            rows = [e for e in rows if e["deployment_id"] == deployment_id]
-        rows.sort(key=lambda e: (e["deployment_id"], e["advisory_id"]))
-        if after is not None:
-            rows = [e for e in rows if (e["deployment_id"], e["advisory_id"]) > after]
-        page = rows[:limit]
-        return 200, {
-            "exposures": [exposure_view(e, advs) for e in page],
-            "has_more": len(rows) > limit,
-        }
-
-
-def handle_summary(handler):
-    caller = authenticate(handler.headers)
-    require_kind(caller, ("ops",))
-    with LOCK:
-        day = STATE["day"]
-        deps = {d["deployment_id"]: d for d in STATE["deployments"]}
-        advs = {a["advisory_id"]: a for a in STATE["advisories"]}
-        open_rows = STATE["exposures"]
-        return 200, {
-            "day": day,
-            "open_exposures": len(open_rows),
-            "overdue": sum(1 for e in open_rows if day > e["fix_by"]),
-            "exploited_open": sum(1 for e in open_rows if advs[e["advisory_id"]]["exploited_day"] is not None),
-            "risk": sum(weight(e, day, deps, advs) for e in open_rows),
-        }
-
-
 ROUTES = {
     ("POST", "/plans"): handle_plan,
     ("GET", "/exposures"): handle_exposures,
@@ -1058,8 +915,6 @@ ROUTES = {
     ("GET", "/deployments/{id}"): handle_get_deployment,
     ("POST", "/deployments/{id}/scans"): handle_scan,
     ("POST", "/deployments/{id}/changes"): handle_change,
-    ("GET", "/exposures"): handle_exposures,
-    ("GET", "/summary"): handle_summary,
 }
 
 
