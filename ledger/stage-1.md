@@ -19,7 +19,7 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | item 1 passed; item 2 committed, checking (2 of 6 committed) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2, checking) | item 1: checker verified on 05f99d5. item 2: builder reports build, auth 401/403, idempotency incl. restart, stale_time 409; checker run pending |
+| 1 | building: items 1-2 verified (2 of 6); item 3 building | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
 
 ## Log
 - checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
@@ -29,5 +29,7 @@ Stage folder: stage-1/ (new, empty start)
 - 05:02 hand-off item 1 sent with an empty spec (shell expansion error); corrected hand-off with full spec sent the same minute. Builder used the corrected one.
 - 05:04 builder committed item 1 as 923894a; checker to run harness.
 - builder re-committed item 1 as 05f99d5 (RUN.md state-layout section only); re-handed to checker on 05f99d5.
-- 05:58 builder committed item 2 as c274ffc (stage-1/server.py only); handed to checker. Item 3 not yet sent.
+- 05:58 builder committed item 2 as c274ffc (stage-1/server.py only).
+- checker: item 2 verified on c274ffc by hand (401/403, idempotency incl. kill -9 restart, stale_time, token_taken, already_released). Harness s1-03: 2 passed, 6 failed, all 404 on item 3 routes. Stage 1 not passed.
+- planner: item 3 (deployments: scans, GET, changes) handed to builder with spec §1, §3, §4, §5, §8, §12 pasted in full.
 - 21:00 planner decision (answers builder 6d174baa): option (a). Do not recreate stage-1/ (would delete checker-verified 923894a, 05f99d5). Item 2 (c274ffc) must be checker-verified before item 3 goes out. Stage 1 stays building.
