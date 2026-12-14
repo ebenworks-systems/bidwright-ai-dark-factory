@@ -4,7 +4,7 @@ import os
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(APP_DIR, "data"))
@@ -49,6 +49,7 @@ def empty_state():
         "releases": [],
         "advisories": [],
         "scans": [],
+        "exposures": [],
         "plans": [],
         "retired_tokens": [],
         "idempotency": {},
@@ -81,6 +82,7 @@ def save_state(state):
 STATE = load_state()
 STATE.setdefault("retired_tokens", [])
 STATE.setdefault("idempotency", {})
+STATE.setdefault("exposures", [])
 
 
 def is_int(value):
@@ -444,6 +446,8 @@ def handle_advisories(handler):
                 "exploited_day": None,
             }
             STATE["advisories"].append(advisory)
+            for d in STATE["deployments"]:
+                refresh_exposures(d, day)
             save_state(STATE)
             return 201, {"advisory": dict(advisory)}
 
@@ -569,6 +573,7 @@ def handle_scan(handler, deployment_id):
         STATE["day"] = day
         d["packages"] = sorted(checked, key=lambda p: p["package"])
         d["last_scan_day"] = day
+        refresh_exposures(d, day)
         save_state(STATE)
         return 200, {"deployment": deployment_view(d)}
 
@@ -619,7 +624,164 @@ def handle_change(handler, deployment_id):
     return idempotent(handler, caller, path, body, produce)
 
 
+def in_ranges(v, ranges):
+    for r in ranges:
+        intro, fixed = r["introduced"], r["fixed"]
+        if intro is not None and v < parse_version(intro):
+            continue
+        if fixed is not None and not v < parse_version(fixed):
+            continue
+        return True
+    return False
+
+
+def running_version(d, package):
+    for p in d["packages"]:
+        if p["package"] == package:
+            return p["version"]
+    return None
+
+
+def holds(d, adv):
+    version = running_version(d, adv["package"])
+    return version is not None and in_ranges(parse_version(version), adv["ranges"])
+
+
+def fix_offset(severity):
+    if severity >= 90:
+        return 7
+    if severity >= 70:
+        return 30
+    if severity >= 40:
+        return 90
+    return 180
+
+
+def refresh_exposures(d, day):
+    current = {a["advisory_id"]: a for a in STATE["advisories"] if holds(d, a)}
+    kept = []
+    known = set()
+    for e in STATE["exposures"]:
+        if e["deployment_id"] != d["deployment_id"]:
+            kept.append(e)
+        elif e["advisory_id"] in current:
+            kept.append(e)
+            known.add(e["advisory_id"])
+    for adv_id, adv in current.items():
+        if adv_id not in known:
+            kept.append(
+                {
+                    "deployment_id": d["deployment_id"],
+                    "advisory_id": adv_id,
+                    "opened_day": day,
+                    "fix_by": day + fix_offset(adv["severity"]),
+                }
+            )
+    STATE["exposures"] = kept
+
+
+def exposure_view(e, day):
+    adv = find_advisory(e["advisory_id"])
+    return {
+        "deployment_id": e["deployment_id"],
+        "advisory_id": e["advisory_id"],
+        "package": adv["package"],
+        "version": running_version(find_deployment(e["deployment_id"]), adv["package"]),
+        "opened_day": e["opened_day"],
+        "fix_by": e["fix_by"],
+        "exploited": adv["exploited_day"] is not None,
+        "overdue": day > e["fix_by"],
+    }
+
+
+def single_query(params, name):
+    values = params.get(name)
+    if values is None:
+        return None
+    if len(values) != 1:
+        raise invalid(f"{name} may appear only once")
+    return values[0]
+
+
+def handle_exposures(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("team", "ops"))
+    params = parse_qs(urlsplit(handler.path).query, keep_blank_values=True)
+    deployment_id = single_query(params, "deployment_id")
+    limit_text = single_query(params, "limit")
+    after_text = single_query(params, "after")
+    if limit_text is None:
+        limit = 100
+    else:
+        if not re.fullmatch(r"[0-9]{1,4}", limit_text) or not 1 <= int(limit_text) <= 500:
+            raise invalid("limit must be an integer from 1 to 500")
+        limit = int(limit_text)
+    after = None
+    if after_text is not None:
+        pieces = after_text.split("/")
+        if len(pieces) != 2 or not all(ID_RE.match(p) for p in pieces):
+            raise invalid("after must be <deployment_id>/<advisory_id>")
+        after = (pieces[0], pieces[1])
+    with LOCK:
+        if deployment_id is not None:
+            if not ID_RE.match(deployment_id):
+                raise ApiError(404, "not_found", "unknown deployment")
+            visible_deployment(caller, deployment_id)
+        rows = []
+        for e in STATE["exposures"]:
+            d = find_deployment(e["deployment_id"])
+            if caller["kind"] == "team" and d["team_id"] != caller["team_id"]:
+                continue
+            if deployment_id is not None and e["deployment_id"] != deployment_id:
+                continue
+            if after is not None and (e["deployment_id"], e["advisory_id"]) <= after:
+                continue
+            rows.append(e)
+        rows.sort(key=lambda e: (e["deployment_id"], e["advisory_id"]))
+        page = rows[:limit]
+        day = STATE["day"]
+        return 200, {
+            "exposures": [exposure_view(e, day) for e in page],
+            "has_more": len(rows) > limit,
+        }
+
+
+def handle_summary(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("ops",))
+    with LOCK:
+        day = STATE["day"]
+        open_count = 0
+        overdue = 0
+        exploited_open = 0
+        risk = 0
+        for e in STATE["exposures"]:
+            d = find_deployment(e["deployment_id"])
+            adv = find_advisory(e["advisory_id"])
+            open_count += 1
+            is_overdue = day > e["fix_by"]
+            exploited = adv["exploited_day"] is not None
+            overdue += 1 if is_overdue else 0
+            exploited_open += 1 if exploited else 0
+            weight = (
+                d["criticality"]
+                * adv["severity"]
+                * (10 if exploited and adv["exploited_day"] <= day else 1)
+                * (5 if is_overdue else 1)
+            )
+            risk += weight
+        return 200, {
+            "day": day,
+            "open_exposures": open_count,
+            "overdue": overdue,
+            "exploited_open": exploited_open,
+            "risk": risk,
+        }
+
+
 ROUTES = {
+    ("GET", "/exposures"): handle_exposures,
+    ("GET", "/summary"): handle_summary,
     ("POST", "/_test/reset"): handle_reset,
     ("POST", "/tokens"): handle_tokens,
     ("POST", "/releases"): handle_releases,
