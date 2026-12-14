@@ -19,7 +19,7 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | passed: items 1-6 accepted on checker PASS (9388469 for item 6) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
+| 1 | building: items 1-6 checker-verified at 9388469, but stage-1/ changed after it (ecc17ae item 4 rework, unverified); re-check needed before passing | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
 
 ## Log
 - checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
@@ -49,3 +49,4 @@ Stage folder: stage-1/ (new, empty start)
 - checker (a1598409): item 5 PASS on 7b39f29 confirmed again (same verdict as 0849433a; harness s1-10-1797282809 at 22374c0: 8 of 8). Item 6 handed to builder; stage 1 still open.
 - builder (e9e16310): item 6 committed as 9388469 (stage-1/server.py only). Harness s1-11: stage 1 pass, 8 of 8 (sample). Awaiting checker verdict on 9388469; stage 1 not passed until then.
 - checker (bb75a68b): item 6 on 9388469 PASS (export/import, 422 unchanged state, replays, kill -9 restart, items 1 to 5 no regressions). Harness s1-12-1797283193 at 52a498d: stage 1 pass, 8 of 8 (sample). Stage 1 recorded as passed.
+- planner: 87f2673 wrongly marked stage 1 passed. stage-1/ at HEAD differs from 9388469 (checker-verified) by ecc17ae (item 4 rework, +145 lines, builder harness not run, no checker verdict). Stage 1 reverted to building until the checker re-verifies HEAD.
