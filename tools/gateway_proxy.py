@@ -13,7 +13,11 @@ Environment:
                      of a call (for example cost_usd); the proxy then logs a running total
                      (same as --cost-field); each cost line ends with the model the request named
 
-Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT]
+Usage: python3 tools/gateway_proxy.py [--port 8787] [--cost-field NAME] [--null-temperature TEXT] [--usage-log FILE]
+
+--usage-log FILE: append one JSON line per answered call with the time, the model the request
+named, the model that answered, the prompt, completion and cached token counts and the cost.
+No prompt or answer text is written. tools/usage_json.py turns the file into a usage.json.
 
 --null-temperature TEXT (repeatable): for a request whose "model" contains TEXT, send
 "temperature": null. Some models refuse any temperature value, and a gateway may add its own
@@ -25,6 +29,7 @@ except the first 300 characters of an error answer (status 400 and above), so th
 stalls shows why; the bearer key and anything shaped like a key is masked in that excerpt.
 """
 import argparse
+import datetime
 import http.client
 import json
 import os
@@ -41,7 +46,27 @@ HOP_BY_HOP = {
 }
 
 
-def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
+def parse_usage(head, tail):
+    """The answering model and token counts from the first and last bytes of a response.
+
+    A streamed answer names its model in the first chunk and reports usage in the last one;
+    a plain answer does both in one body. A figure that is not there is None.
+    """
+    first = head.decode("utf-8", "replace")
+    last = tail.decode("utf-8", "replace")
+    model = re.search(r'"model"\s*:\s*"([^"]{1,120})"', first)
+
+    def last_int(name):
+        found = re.findall(r'"%s"\s*:\s*(\d+)' % name, last)
+        return int(found[-1]) if found else None
+
+    return {"served": model.group(1) if model else None,
+            "prompt_tokens": last_int("prompt_tokens"),
+            "completion_tokens": last_int("completion_tokens"),
+            "cached_tokens": last_int("cached_tokens")}
+
+
+def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log=""):
     parts = urllib.parse.urlsplit(upstream_base)
     scheme, host, base_path = parts.scheme, parts.netloc, parts.path.rstrip("/")
     spent = {"total": 0.0, "calls": 0}
@@ -97,6 +122,15 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
             return re.sub(r"[^A-Za-z0-9_.:/-]", "?", data["model"])[:80]
         return "unknown"
 
+    def write_usage(model, head, tail, value):
+        """Append one usage line for an answered call; nothing of the prompt or the answer."""
+        if not usage_log:
+            return
+        line = dict(parse_usage(head, tail), requested=model, cost_usd=value,
+                    t=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+        with lock, open(usage_log, "a", encoding="utf-8") as out:
+            out.write(json.dumps(line, sort_keys=True) + "\n")
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "gateway-proxy/1"
 
@@ -128,6 +162,7 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
                 self.end_headers()
                 tail = b""
                 first = b""
+                head = b""
                 while True:
                     chunk = response.read1(8192) if hasattr(response, "read1") else response.read(8192)
                     if not chunk:
@@ -135,6 +170,8 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
                     self.wfile.write(chunk)
                     self.wfile.flush()
                     tail = (tail + chunk)[-4096:]
+                    if len(head) < 2048:
+                        head += chunk[:2048 - len(head)]
                     if response.status >= 400 and len(first) < 300:
                         first += chunk[:300 - len(first)]
                 if response.status >= 400:
@@ -142,6 +179,8 @@ def make_handler(upstream_base, api_key, cost_field="", null_temperature=()):
                 cost = note_cost(tail)
                 if cost:
                     sys.stderr.write("cost %.6f total %.4f over %d calls model %s\n" % (cost + (model,)))
+                if response.status < 400:
+                    write_usage(model, head, tail, cost[0] if cost else None)
             except (OSError, http.client.HTTPException) as err:
                 try:
                     self.send_error(502, "upstream error: %s" % type(err).__name__)
@@ -164,13 +203,15 @@ def main(argv):
                         help="name of a JSON field in the response that carries the cost of a call; when set, a running total is logged")
     parser.add_argument("--null-temperature", action="append", default=[], metavar="TEXT",
                         help="send temperature null for any request whose model name contains TEXT (repeatable)")
+    parser.add_argument("--usage-log", default=os.environ.get("GATEWAY_USAGE_LOG", ""), metavar="FILE",
+                        help="append one JSON line of model and token counts per answered call (no text)")
     args = parser.parse_args(argv)
     base = os.environ.get("GATEWAY_BASE_URL", "")
     key = os.environ.get("GATEWAY_API_KEY", "")
     if not base or not key:
         print("set GATEWAY_BASE_URL and GATEWAY_API_KEY in the environment", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature)))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(base, key, args.cost_field, tuple(args.null_temperature), args.usage_log))
     print("gateway proxy listening on %s:%d, forwarding to %s" % (args.host, args.port, urllib.parse.urlsplit(base).netloc), file=sys.stderr)
     try:
         server.serve_forever()
