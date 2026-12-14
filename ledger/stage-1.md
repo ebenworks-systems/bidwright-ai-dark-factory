@@ -19,8 +19,9 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | checking (item 1 of 6) | 2026-12-15 05:02 +09:00 | | 923894a (item 1) | builder reports docker build, /health, reset 204/422, restart survival; 401 path not yet exercised |
+| 1 | checking (item 1 of 6) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1; 923894a before the RUN.md change) | builder reports docker build, /health, reset 204/422, restart survival; 401 path not yet exercised |
 
 ## Log
 - 05:02 hand-off item 1 sent with an empty spec (shell expansion error); corrected hand-off with full spec sent the same minute. Builder used the corrected one.
 - 05:04 builder committed item 1 as 923894a; checker to run harness.
+- builder re-committed item 1 as 05f99d5 (RUN.md state-layout section only); re-handed to checker on 05f99d5.
