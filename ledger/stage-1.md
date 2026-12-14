@@ -31,5 +31,6 @@ Stage folder: stage-1/ (new, empty start)
 - builder re-committed item 1 as 05f99d5 (RUN.md state-layout section only); re-handed to checker on 05f99d5.
 - 05:58 builder committed item 2 as c274ffc (stage-1/server.py only).
 - checker: item 2 verified on c274ffc by hand (401/403, idempotency incl. kill -9 restart, stale_time, token_taken, already_released). Harness s1-03: 2 passed, 6 failed, all 404 on item 3 routes. Stage 1 not passed.
+- checker (79c434a6): item 2 hand-run checks pass on c274ffc; harness s1-03 2 passed / 6 failed (item 3 routes). Checker's own checks not yet committed under stage-1/tests; checker will commit them.
 - planner: item 3 (deployments: scans, GET, changes) handed to builder with spec §1, §3, §4, §5, §8, §12 pasted in full.
 - 21:00 planner decision (answers builder 6d174baa): option (a). Do not recreate stage-1/ (would delete checker-verified 923894a, 05f99d5). Item 2 (c274ffc) must be checker-verified before item 3 goes out. Stage 1 stays building.
