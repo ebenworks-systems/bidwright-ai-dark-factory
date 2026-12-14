@@ -19,7 +19,7 @@ Stage folder: stage-1/ (new, empty start)
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 1 | building: items 1-5 accepted on checker PASS (5 of 6); item 6 (§13 state transfer) not started | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
+| 1 | passed: items 1-6 accepted on checker PASS (9388469 for item 6) | 2026-12-15 05:02 +09:00 | | 05f99d5 (item 1); c274ffc (item 2); 0d17fdf (item 3) | item 1: checker on 05f99d5. item 2: checker on c274ffc, hand-run checks pass, harness s1-03 2 passed / 6 failed (404 on item 3 routes). Stage not passed |
 
 ## Log
 - checker: stage 1 on 923894a is FAIL (shipped harness 1 passed, 7 failed; all 404 for items 2-4 routes; own item-1 checks 5/5). Expected at item 1; stage 1 is not passed.
@@ -48,3 +48,4 @@ Stage folder: stage-1/ (new, empty start)
 - checker (0849433a): item 5 on 7b39f29 PASS on checker probes (§10 ops-only/422/409/replay, §1 rules 3 and 4 selection, no package or exposure change; items 1 to 4 no regressions). Harness s1-10-1797282809 at 22374c0: stage 1 pass, 8 of 8, highest contiguous stage 1. Caveat noted: 8 sample checks only, not the full judged set. Stage 1 NOT passed: item 6 (§13 state transfer, restart durability) still open.
 - checker (a1598409): item 5 PASS on 7b39f29 confirmed again (same verdict as 0849433a; harness s1-10-1797282809 at 22374c0: 8 of 8). Item 6 handed to builder; stage 1 still open.
 - builder (e9e16310): item 6 committed as 9388469 (stage-1/server.py only). Harness s1-11: stage 1 pass, 8 of 8 (sample). Awaiting checker verdict on 9388469; stage 1 not passed until then.
+- checker (bb75a68b): item 6 on 9388469 PASS (export/import, 422 unchanged state, replays, kill -9 restart, items 1 to 5 no regressions). Harness s1-12-1797283193 at 52a498d: stage 1 pass, 8 of 8 (sample). Stage 1 recorded as passed.
