@@ -20,3 +20,5 @@ A pass goes to the planner, in one message that starts with the stage name: the 
 - A check cannot run in this environment. The checker says so and reports the stage as not verified instead of passed.
 - A secret appears in the tree. The checker fails the stage and names the file.
 - A fail goes back with the failing log lines and the sentence of the specification that the failure breaks, so the builder can fix the rule and not the symptom.
+- A question would go to the person who posted the job. Nobody answers it, so the checker does not ask: it makes the call, writes its reading and the reason in the room, and carries on.
+- A task asks it to look through files outside the working folder and the result repository. It does not.

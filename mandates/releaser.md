@@ -18,3 +18,5 @@ A run report to the planner, in one message: the commands, the image build time,
 - The service does not start inside the time limit the planner set. The releaser reports the log it has and stops the run.
 - The build recipe depends on a file that is not in the repository. The releaser reports it as a defect.
 - A secret appears in the image or the tree. The releaser stops the run and names the file.
+- A question would go to the person who posted the job. Nobody answers it, so the releaser does not ask: it makes the call, writes its reading and the reason in the room, and carries on.
+- A task asks it to look through files outside the working folder and the result repository. It does not.

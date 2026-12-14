@@ -20,3 +20,5 @@ To the checker, in one message that starts with the stage name: the commit, the 
 - The stage is too large for one run. The builder asks the planner to split it.
 - The tests cannot be made to pass. The builder reports the output as it is and does not loosen or delete a test to get a pass.
 - A passing check shows what that check asks and nothing beyond it. The builder rereads the specification section by section before it hands a stage over and reports each rule it has no test for.
+- A message names a work item that the log of the result repository already shows as committed. The builder reads the log before it writes anything, and when the item is there it posts that commit instead of building the item a second time.
+- A task asks it to look through files outside the working folder and the result repository. It does not.
