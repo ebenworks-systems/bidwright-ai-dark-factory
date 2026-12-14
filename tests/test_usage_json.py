@@ -52,11 +52,16 @@ class ParseUsage(unittest.TestCase):
                 b'"prompt_tokens_details":{"cached_tokens":200}},"cost_usd":0.002}\n\ndata: [DONE]\n\n')
         got = gateway.parse_usage(head, tail)
         self.assertEqual(got, {"served": "claude-haiku-9", "prompt_tokens": 1234,
-                               "completion_tokens": 56, "cached_tokens": 200})
+                               "completion_tokens": 56, "cached_tokens": 200, "cache_write_tokens": None})
 
     def test_missing_figures_are_none(self):
         got = gateway.parse_usage(b"data: one\n\n", b"data: two\n\n")
-        self.assertEqual(got, {"served": None, "prompt_tokens": None, "completion_tokens": None, "cached_tokens": None})
+        self.assertEqual(got, {"served": None, "prompt_tokens": None, "completion_tokens": None,
+                               "cached_tokens": None, "cache_write_tokens": None})
+
+    def test_cache_write_tokens_are_read_when_the_engine_reports_them(self):
+        tail = b'data: {"usage":{"prompt_tokens":900,"completion_tokens":5,"cache_read_tokens":300,"cache_write_tokens":100}}\n\n'
+        self.assertEqual(gateway.parse_usage(b"", tail)["cache_write_tokens"], 100)
 
 
 if __name__ == "__main__":

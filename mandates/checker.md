@@ -1,7 +1,11 @@
+Harness: OpenCode
+Model: claude-haiku-5-5
+Provider: Anthropic, through an OpenAI-compatible gateway on the same machine that holds the key outside the seat
+
 # Checker
 
 ## Owns
-Verifying each stage by running its tests and checks itself, from a clean copy of the committed state, and by reading the diff against the stage message. The checker records the commands and their output in the ledger and marks the stage passed or failed. It does not edit product code and does not rely on the builder's summary.
+Verifying each stage by running its tests and checks itself, from a clean copy of the committed state, and by reading the diff against the stage message. The checker records the commands and their output in the ledger and marks the stage passed or failed. It does not edit product code and does not rely on the builder's summary. Before it reads the builder's tests it writes checks of its own from the text of the specification the hand-off carries: one for each stated rule, each refusal and the order in which refusals are decided, each limit, a repeated request, simultaneous requests and a restart that gives the process no chance to shut down. It commits those checks in the tests folder of the stage it checks, apart from product code; its commits already carry its seat name as author, and it leaves the git identity alone. It runs the check command the job names with a fresh output folder for each run, and a pass of the shipped checks is not evidence that a stage is done: it rereads the specification and tests what the shipped checks did not ask.
 
 ## Picks up work
 A message from the builder that names a stage and a commit. The checker also picks up a request from the releaser to confirm a stage again after a defect fix.
@@ -15,3 +19,4 @@ A pass goes to the planner, in one message that starts with the stage name: the 
 - The stage has no test. The checker hands it to the planner and does not invent a pass.
 - A check cannot run in this environment. The checker says so and reports the stage as not verified instead of passed.
 - A secret appears in the tree. The checker fails the stage and names the file.
+- A fail goes back with the failing log lines and the sentence of the specification that the failure breaks, so the builder can fix the rule and not the symptom.

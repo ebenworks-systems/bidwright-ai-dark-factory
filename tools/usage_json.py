@@ -8,8 +8,8 @@ token counts of each call (--usage-log). This script sums that file per model in
 
 Usage: python3 tools/usage_json.py LOG --workspace PATH --out usage.json [--since TIME] [--until TIME] [--seats N]
 
-Times are UTC, like the log ("2026-12-15T00:00:00Z"). "input" is the prompt tokens the cache did not serve;
-"cache_read" is the cached part; "cache_write" is 0 because the gateway does not see it. "sessions" is the
+Times are UTC, like the log ("2026-12-15T00:00:00Z"). "input" is the prompt tokens that were neither read from nor written to the cache;
+"cache_read" and "cache_write" are the cached parts the engine reports. "sessions" is the
 number of seats (--seats, default 4). Each model also carries "calls" and "cost_usd", the engine's own figure.
 """
 import argparse
@@ -31,8 +31,10 @@ def summarise(lines, since="", until="", seats=4):
         entry = models.setdefault(model, {"input": 0, "cache_write": 0, "cache_read": 0, "output": 0,
                                           "first": at, "last": at, "sessions": seats, "calls": 0, "cost_usd": 0.0})
         cached = call.get("cached_tokens") or 0
-        entry["input"] += max((call.get("prompt_tokens") or 0) - cached, 0)
+        written = call.get("cache_write_tokens") or 0
+        entry["input"] += max((call.get("prompt_tokens") or 0) - cached - written, 0)
         entry["cache_read"] += cached
+        entry["cache_write"] += written
         entry["output"] += call.get("completion_tokens") or 0
         entry["calls"] += 1
         entry["cost_usd"] = round(entry["cost_usd"] + (call.get("cost_usd") or 0.0), 6)

@@ -63,7 +63,8 @@ def parse_usage(head, tail):
     return {"served": model.group(1) if model else None,
             "prompt_tokens": last_int("prompt_tokens"),
             "completion_tokens": last_int("completion_tokens"),
-            "cached_tokens": last_int("cached_tokens")}
+            "cached_tokens": last_int("cached_tokens"),
+            "cache_write_tokens": last_int("cache_write_tokens")}
 
 
 def make_handler(upstream_base, api_key, cost_field="", null_temperature=(), usage_log=""):
