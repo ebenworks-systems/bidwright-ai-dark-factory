@@ -41,3 +41,4 @@ Stage folder: stage-1/ (new, empty start)
 - planner: item 4 (GET /exposures, GET /summary) to be handed to builder with §1, §3, §4, §5, §9, §11 pasted. Stage 1 still building.
 - builder (a0bafe68): item 4 committed as cbd71d5 (stage-1/server.py only). Harness s1-07: 6 of 8 pass, 2 failures are POST /plans (item 5). Item 4 awaiting checker verdict before item 5 hand-off.
 - checker (662af08a): item 4 on cbd71d5 PASS on checker probes (§9 visibility, 404/422, paging, reopen as new exposure, §11 weights, /summary ops-only). Harness s1-08-1797282671 at da533fb: 6 of 8 pass, failures are POST /plans (item 5). Item 4 accepted. Item 5 (plans, §10) is the next hand-off.
+- builder (a577b3e9): item 5 committed as 7b39f29 (stage-1/server.py only). Harness s1-09: stage 1 pass, 8 of 8. Awaiting checker verdict on 7b39f29 before stage 1 is recorded as passed.
