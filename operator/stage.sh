@@ -8,7 +8,7 @@ N=${1:?stage number}; MODEL=${2:-haiku}
 WS=$F/kickoff; RES=$WS/band-work/result; ENTRY=${ENTRY_REPO}
 [ -e $F/s$N.room ] && { echo "s$N already started: $(cat $F/s$N.room)"; exit 1; }
 # an earlier room keeps its seats working in the shared folder after the operator has moved on from it: export it, delete it, then start the next
-[ "$(band room list | grep -c .)" = 0 ] || { echo "a room still exists: export and delete it first (band room delete ROOM --yes)"; exit 1; }
+[ "$(band room list | grep -c '^[0-9a-f]\{8\}-')" = 0 ] || { echo "a room still exists: export and delete it first (band room delete ROOM --yes)"; exit 1; }
 if [ ! -d $RES/.git ]; then
   git clone -q $ENTRY $RES
   git -C $RES config user.name factory; git -C $RES config user.email factory@seat.invalid
