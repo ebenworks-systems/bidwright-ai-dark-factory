@@ -1031,14 +1031,60 @@ def refresh_exposures(d, day):
     STATE["exposures"] = kept
 
 
+def release_requires(ecosystem, package, version):
+    for r in STATE["releases"]:
+        if (
+            r["ecosystem"] == ecosystem
+            and r["package"] == package
+            and compare_versions(ecosystem, r["version"], version) == 0
+        ):
+            return r.get("requires", [])
+    return []
+
+
+def via_map(d):
+    running = [(p["ecosystem"], p["package"]) for p in d["packages"]]
+    running_set = set(running)
+    edges = {}
+    for p in d["packages"]:
+        key = (p["ecosystem"], p["package"])
+        targets = set()
+        for req in release_requires(p["ecosystem"], p["package"], p["version"]):
+            target = (p["ecosystem"], req["package"])
+            if target in running_set and target != key:
+                targets.add(target)
+        edges[key] = targets
+    required = set()
+    for targets in edges.values():
+        required |= targets
+    tops = [key for key in running if key not in required]
+    reach = {}
+    for top in tops:
+        seen = {top}
+        stack = [top]
+        while stack:
+            for nxt in edges[stack.pop()]:
+                if nxt not in seen:
+                    seen.add(nxt)
+                    stack.append(nxt)
+        reach[top] = seen
+    result = {}
+    for key in running:
+        result[key] = [top[1] for top in tops if key in reach[top]]
+    return result
+
+
 def exposure_view(e, day):
     adv = find_advisory(e["advisory_id"])
+    d = find_deployment(e["deployment_id"])
+    via = via_map(d).get((adv["ecosystem"], adv["package"]), [])
     return {
         "deployment_id": e["deployment_id"],
         "advisory_id": e["advisory_id"],
         "ecosystem": adv["ecosystem"],
         "package": adv["package"],
-        "version": running_version(find_deployment(e["deployment_id"]), adv["ecosystem"], adv["package"]),
+        "version": running_version(d, adv["ecosystem"], adv["package"]),
+        "via": via,
         "opened_day": e["opened_day"],
         "fix_by": e["fix_by"],
         "exploited": adv["exploited_day"] is not None,
