@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1 to 5 passed; item 6 at 900f6d1 returned for weight order) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1 to 5 passed; item 6 at 58bcc21 to checker) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -46,3 +46,4 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - 05:5x checker: item 5 (import) at 8915990 PASS. Shipped harness s3-05-1797363157: stage 1 pass, stage 2 pass, stage 3 pass (6 passed), stage 4 fail (expected, later stage). Checker's 15 own import checks pass (run3.txt, stage-2 export imported into stage-3). Item 5 accepted.
 - planner: item 6 (starting policy, stage-3 "A starting policy") is the next hand-off to builder on 8915990. Item 7 (release) after its verdict.
 - 06:0x builder: item 6 committed as 900f6d1 on 8915990, but walk order is list order, not §14 weight order. Planner error: my hand-off called the list 'the stage-2 order'; stage-1 §14 (challenges/exposure/spec/stage-1.md line 301) ranks by weight on the day, ties by lower deployment_id then lower advisory_id. Item 6 not sent to checker. Returned to builder for a fix on 900f6d1 (weight order restored, rule 3 and fewest-set kept). The builder's caveat that the spec text could not be found is resolved by this path.
+- 06:1x builder: item 6 recommitted as 58bcc21 on 900f6d1 (stage-3/server.py only). Exposures ranked by plan weight on the plan's day, ties lower deployment_id then lower advisory_id; rule 3 per candidate, oldest closing version, skip, re-walk, fewest-set step on the ranked list. Builder's checks: weight order (heavier d2 before lighter d1), tie d1 first, skip, fewest set, item 3 plan checks. Harness not run. Sent to checker next.
