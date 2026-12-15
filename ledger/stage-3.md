@@ -1,0 +1,27 @@
+# Stage ledger: exposure, stage 3
+
+Spec: starfield-buildathon-2026/challenges/exposure/spec/stage-3.md (read at stage start, 2026-12-16 03:50 +09:00)
+Stage folder: stage-3/ (copy of stage-2/ at 2026-12-16 03:50, nested .git removed; stage-2/ unchanged)
+Stage 2: complete and final at ca76a11; stage-2/ not modified.
+
+## Assumptions
+- Stage 3 is the full surface of stage-3.md, widening stage-2 (and stage-1 §1-§14). Stage-2 behaviour stays unless stage-3.md changes it.
+- Releases without `requires` show `"requires": []`.
+- Rule 4 of Plans: a plan with fewer slots than available is valid only when no set of upgrades of one deployment (addable together under rule 3) would close an open exposure.
+
+## Work items (dependency order)
+1. Requires: `requires` on release create/read (up to 10, other package same ecosystem, at most once per release, range as in §3/Versions, 422 validation_failed otherwise); `requires` shown on release records, `[]` when none.
+2. Via: top-level packages per deployment and `via` on every exposure (GET /exposures and deployment-level computation), with requirement-holds logic.
+3. Plans: rule 3 (requirements of upgraded packages hold after the deployment's upgrades together) and rule 4 (fewer-than-slots only when no set of one deployment's upgrades would close an open exposure); version chosen is oldest closing and rule-3-allowed.
+4. Reading the past: `as_of` on GET /exposures, GET /summary and GET /deployments/{id}, 422 validation_failed outside 0..highest day and checked after limit/after.
+5. Import: POST /_test/import accepts a stage-2 export (releases require nothing, keeps ecosystems, quarter continues, pre-export responses replayed, as_of >= highest exported day).
+6. Starting policy: policy of §14 with the stage-3 change (upgrade added only when rule 3 allows; walk again; when a walk adds nothing, add the fewest-upgrade closing set for the first closable exposure; stop when none).
+7. Release item: the releaser runs the strictest check on stage-3/ and reports the claimed-stage line.
+
+## Stage status
+| Stage | Status | Started | Ended | Commit | Evidence |
+|---|---|---|---|---|---|
+| 3 | building (item 1 handed to builder) | 2026-12-16 03:50 +09:00 | | | |
+
+## Log
+- 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
