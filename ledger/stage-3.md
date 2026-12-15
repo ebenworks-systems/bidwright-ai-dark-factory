@@ -21,7 +21,9 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (item 1 handed to builder) | 2026-12-16 03:50 +09:00 | | | |
+| 3 | building (item 1 committed at 7994d38, checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
+- 03:57 builder: item 1 committed as 7994d38 (stage-3/ only). Builder's checks: requires echoed on POST, [] when omitted, 11 entries / duplicate / own package / bad version / missing range / unknown field all 422. Range with introduced at or above fixed was 422 in an earlier run, not re-run in the final script.
+- planner: builder asked for a GET of a single release. stage-1 spec defines no GET for releases (only POST /releases returning 201 {"release": ...}), so the POST response is the release record. No GET route is added. My item 1 message asked for a GET check in error; the checker checks the POST response only. Item 1 at 7994d38 to checker for verdict, including introduced at or above fixed as 422.
