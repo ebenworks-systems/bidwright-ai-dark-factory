@@ -1147,12 +1147,12 @@ def choose_upgrades(day, slots):
                 ]
                 if not closed:
                     continue
-                score = sum(plan_weight(d, adv, day, fix_by) for adv, fix_by in closed)
-                key = (-score, version_key(ecosystem, parse_version(ecosystem, target)))
+                key = version_key(ecosystem, parse_version(ecosystem, target))
                 if best is None or key < best[0]:
-                    best = (key, rel["version"])
+                    best = (key, rel["version"], closed)
             if best is not None:
-                candidates.append((best[0][0], d["deployment_id"], ecosystem, package, best[1]))
+                score = sum(plan_weight(d, adv, day, fix_by) for adv, fix_by in best[2])
+                candidates.append((-score, d["deployment_id"], ecosystem, package, best[1]))
     candidates.sort(key=lambda c: (c[0], c[1], c[2], c[3]))
     chosen = []
     groups = []
