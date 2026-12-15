@@ -1404,55 +1404,50 @@ def choose_upgrades(day, slots):
             chosen[dep_id][(eco, pkg)] = ver
             order.append({"deployment_id": dep_id, "ecosystem": eco, "package": pkg, "version": ver})
 
-    def weight_closed(d, closed):
-        total = 0
-        for adv_id in closed:
-            e = next(x for x in open_for(d) if x["advisory_id"] == adv_id)
-            total += plan_weight(d, find_advisory(adv_id), day, e["fix_by"])
-        return total
+    def exposure_list():
+        for d in deployments:
+            for e in open_for(d):
+                yield d, e
 
     def walk():
         while True:
-            best = None
-            for dep_id, d in by_id.items():
+            step = None
+            for d, e in exposure_list():
+                dep_id = d["deployment_id"]
+                adv = find_advisory(e["advisory_id"])
+                key = (adv["ecosystem"], adv["package"])
                 up = chosen[dep_id]
-                state = running_state(d)
-                for (eco, pkg), cur in sorted(state.items()):
-                    if (eco, pkg) in up:
+                if key in up or e["advisory_id"] in closed_by(d, up):
+                    continue
+                cur = running_state(d).get(key)
+                if cur is None:
+                    continue
+                for target in targets_for(d, key[0], key[1], cur):
+                    trial = dict(up)
+                    trial[key] = target
+                    if e["advisory_id"] not in closed_by(d, trial):
                         continue
-                    own = [e for e in open_for(d) if find_advisory(e["advisory_id"])["ecosystem"] == eco and find_advisory(e["advisory_id"])["package"] == pkg]
-                    if not own:
+                    if not rule3_holds(d, trial):
                         continue
-                    for target in targets_for(d, eco, pkg, cur):
-                        trial = dict(up)
-                        trial[(eco, pkg)] = target
-                        closed_now = closed_by(d, trial) - closed_by(d, up)
-                        if not closed_now:
-                            continue
-                        if not rule3_holds(d, trial):
-                            continue
-                        staged = {k: dict(v) for k, v in chosen.items()}
-                        staged[dep_id] = trial
-                        if plan_cost(staged) > slots:
-                            break
-                        cand = (-weight_closed(d, closed_now), dep_id, eco, pkg, target)
-                        if best is None or cand < best[0]:
-                            best = (cand, dep_id, {(eco, pkg): target})
-                        break
-            if best is None:
+                    staged = {k: dict(v) for k, v in chosen.items()}
+                    staged[dep_id] = trial
+                    if plan_cost(staged) > slots:
+                        continue
+                    step = (dep_id, {key: target})
+                    break
+                if step is not None:
+                    break
+            if step is None:
                 return
-            apply(best[1], best[2])
+            apply(step[0], step[1])
 
     def fewest_set():
-        exposures = []
-        for d in deployments:
-            for e in open_for(d):
-                adv = find_advisory(e["advisory_id"])
-                exposures.append((-plan_weight(d, adv, day, e["fix_by"]), d["deployment_id"], e["advisory_id"]))
-        exposures.sort()
-        for _, dep_id, adv_id in exposures:
-            d = by_id[dep_id]
+        for d, e in exposure_list():
+            dep_id = d["deployment_id"]
+            adv_id = e["advisory_id"]
             up = chosen[dep_id]
+            if adv_id in closed_by(d, up):
+                continue
             state = running_state(d)
             pkgs = [(k, targets_for(d, k[0], k[1], v)) for k, v in sorted(state.items()) if k not in up]
             pkgs = [(k, ts) for k, ts in pkgs if ts]
@@ -1464,8 +1459,6 @@ def choose_upgrades(day, slots):
                         trial = dict(up)
                         trial.update(trial_add)
                         if adv_id not in closed_by(d, trial):
-                            continue
-                        if adv_id in closed_by(d, up):
                             continue
                         if not rule3_holds(d, trial):
                             continue
