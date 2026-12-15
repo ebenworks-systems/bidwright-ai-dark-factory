@@ -1266,6 +1266,122 @@ def match_route(method, path):
     return None, ()
 
 
+DASHBOARD_HTML = r'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exposure dashboard</title>
+<style>
+body { font-family: sans-serif; margin: 24px; color: #1d1d1d; }
+label { display: inline-block; margin-right: 8px; }
+button, select, input { font: inherit; padding: 4px 8px; margin: 4px 0; }
+#dashboard-error { color: #a40000; font-weight: bold; margin: 12px 0; }
+#summary { display: flex; gap: 16px; flex-wrap: wrap; margin: 16px 0; }
+#summary span { background: #f1f1f1; padding: 8px 12px; border-radius: 4px; }
+#exposures > div { display: flex; gap: 16px; border-bottom: 1px solid #ddd; padding: 6px 0; }
+</style>
+</head>
+<body>
+<h1>Exposure dashboard</h1>
+<div>
+<label>Ops token <input type="password" data-testid="dashboard-token" id="token" autocomplete="off"></label>
+<button type="button" data-testid="dashboard-open" id="open">Open</button>
+<button type="button" data-testid="dashboard-refresh" id="refresh">Refresh</button>
+</div>
+<p data-testid="dashboard-error" id="dashboard-error" role="alert" hidden></p>
+<div id="panel" hidden>
+<div id="summary"></div>
+<label>Ecosystem
+<select data-testid="exposures-ecosystem" id="ecosystem">
+<option value="">every ecosystem</option>
+<option value="plain">plain</option>
+<option value="wren">wren</option>
+<option value="heron">heron</option>
+<option value="crane">crane</option>
+</select>
+</label>
+<div data-testid="exposures" id="exposures"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function el(tag, testid, text) {
+  const node = document.createElement(tag);
+  if (testid) node.setAttribute('data-testid', testid);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function clearFleet() {
+  $('summary').replaceChildren();
+  $('exposures').replaceChildren();
+  $('panel').hidden = true;
+}
+
+function renderSummary(s) {
+  const items = [
+    ['summary-day', s.day],
+    ['summary-open-exposures', s.open_exposures],
+    ['summary-overdue', s.overdue],
+    ['summary-exploited-open', s.exploited_open],
+    ['summary-risk', s.risk],
+  ];
+  $('summary').replaceChildren(...items.map(([testid, value]) => el('span', testid, String(value))));
+}
+
+function renderExposures(list) {
+  const rows = list.slice(0, 50).map((e) => {
+    const key = e.deployment_id + '/' + e.advisory_id;
+    const state = e.exploited ? 'exploited' : (e.overdue ? 'overdue' : 'open');
+    const row = el('div', 'exposure-' + key);
+    row.append(
+      el('span', 'exposure-' + key + '-package', e.ecosystem + ' ' + e.package),
+      el('span', 'exposure-' + key + '-version', String(e.version)),
+      el('span', 'exposure-' + key + '-due', String(e.fix_by)),
+      el('span', 'exposure-' + key + '-state', state),
+    );
+    return row;
+  });
+  $('exposures').replaceChildren(...rows);
+}
+
+async function api(path, token) {
+  const response = await fetch(path, { headers: { Authorization: 'Bearer ' + token } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error((body.error && body.error.message) || 'request failed');
+  return body;
+}
+
+async function load() {
+  const token = $('token').value.trim();
+  const ecosystem = $('ecosystem').value;
+  const query = ecosystem ? '&ecosystem=' + encodeURIComponent(ecosystem) : '';
+  $('dashboard-error').hidden = true;
+  $('dashboard-error').textContent = '';
+  try {
+    const summary = await api('/summary', token);
+    const exposures = await api('/exposures?limit=50' + query, token);
+    renderSummary(summary);
+    renderExposures(exposures.exposures);
+    $('panel').hidden = false;
+  } catch (err) {
+    clearFleet();
+    $('dashboard-error').textContent = 'The ops token is required to view the fleet.';
+    $('dashboard-error').hidden = false;
+  }
+}
+
+$('open').addEventListener('click', load);
+$('refresh').addEventListener('click', load);
+$('ecosystem').addEventListener('change', () => {
+  if (!$('panel').hidden) load();
+});
+</script>
+</body>
+</html>
+'''
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "exposure/1"
@@ -1283,6 +1399,14 @@ class Handler(BaseHTTPRequestHandler):
         if data:
             self.wfile.write(data)
 
+    def send_html(self, status, text):
+        data = text.encode("utf-8")
+        self.send_response(status, STATUS_TEXT.get(status))
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def send_error_envelope(self, status, code, message):
         self.send_json(status, {"error": {"code": code, "message": message}})
 
@@ -1291,6 +1415,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if method == "GET" and path == "/health":
                 return self.send_json(200, {"status": "ok"})
+            if method == "GET" and path == "/dashboard":
+                return self.send_html(200, DASHBOARD_HTML)
             handler, args = match_route(method, path)
             if handler is None:
                 if path.startswith("/_test/"):
