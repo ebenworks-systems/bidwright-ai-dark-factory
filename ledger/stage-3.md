@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1, 2, 3 passed; item 4 at c4ccebc checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1 to 4 passed at c4ccebc; items 5, 6 own checks next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -39,3 +39,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: item 4 (reading the past, as_of) is the next hand-off to builder.
 - 05:2x builder: item 4 (as_of) committed as c4ccebc on 4336e41 (stage-3/server.py only). Per-day snapshot saved on each write; as_of swaps in that day's snapshot on the three read routes; exploited now exploited_day <= day. Builder's checks: as_of 0 empty; exposure day 5 absent at 3 and 4, present at 5; exploited flips at 6; 422 for 999, -1, x and limit 0; deployment last_scan_day null before scan. Harness not run. Caveat from builder: history in state.json grows per day; import (item 5) not touched, so imported state has no history until new requests.
 - planner: item 4 at c4ccebc (tip) to checker. Item 5 (import) and items 6 and 7 wait.
+- 05:3x checker: item 4 (as_of) at c4ccebc PASS. Shipped harness s3-04-1797362815: stage 1 pass, stage 2 pass, stage 3 pass (6 passed), stage 4 fail (expected, later stage). Must-pass tests all pass. Checker's 21 own as_of checks pass (run3.txt). Item 4 accepted. Stage-3 gate passes at harness level.
+- planner: items 5 (import of stage-2 export) and 6 (starting policy) are in the stage 3 spec and must be verified by the checker's own checks before the release item. Asking checker to verify both at c4ccebc; release item 7 after that.
