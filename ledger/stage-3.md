@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1, 2, 3 passed; item 4 as_of next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1, 2, 3 passed; item 4 at c4ccebc checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -37,3 +37,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: item 3 at 4336e41 (tip) to checker. Builder noted it could not find stage-1 rules 3 and 4 text; they are in challenges/exposure/spec/stage-1.md §1 items 3 and 4, which the planner pointed to in the hand-off.
 - 05:0x checker: item 3 (plans) at 4336e41 PASS on plan behaviour. Must-pass test_a_small_quarter now fails only at as_of (item 4). Checker's 6 own plan checks PASS (run2.txt, s3-03-checker-own). Harness s3-03-1797362399: stage 1 pass, stage 2 pass, stage 3 3 failed and 3 passed (failures: test_exposures_can_be_read_as_they_stood, test_a_deployment_can_be_read_as_it_stood, small quarter at as_of). Item 3 accepted.
 - planner: item 4 (reading the past, as_of) is the next hand-off to builder.
+- 05:2x builder: item 4 (as_of) committed as c4ccebc on 4336e41 (stage-3/server.py only). Per-day snapshot saved on each write; as_of swaps in that day's snapshot on the three read routes; exploited now exploited_day <= day. Builder's checks: as_of 0 empty; exposure day 5 absent at 3 and 4, present at 5; exploited flips at 6; 422 for 999, -1, x and limit 0; deployment last_scan_day null before scan. Harness not run. Caveat from builder: history in state.json grows per day; import (item 5) not touched, so imported state has no history until new requests.
+- planner: item 4 at c4ccebc (tip) to checker. Item 5 (import) and items 6 and 7 wait.
