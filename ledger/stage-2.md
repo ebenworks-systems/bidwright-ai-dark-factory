@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (items 1 and 2 passed; item 3 out) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | building (items 1 and 2 passed; item 3 at 18fb1a5 awaiting checker) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -32,3 +32,4 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - 02:3x builder: item 2 (yanks) committed as 12b6379 (stage-2/server.py only). Builder's own checks: heron 2.0.0 names 2.0; repeat 409 already_yanked; idempotent replay; 409 unknown_release; 422 unknown ecosystem; plan skips yanked 2.0 and chooses 2.1; scan may report yanked release. Harness not run by builder. Awaiting checker verdict on 12b6379.
 - 02:4x checker: item 2 PASS on 12b6379 (clean archive). Shipped harness s2-02: 9 passed, 3 failed (slot-sharing plan check, freezes 404, dashboard; later items). Checker's own checks 81 passed, 1 skipped. Item 2 accepted.
 - planner: item 3 (freezes, POST /freezes and frozen days in plans) handed to builder with the Freezes section and the Plans rule pasted.
+- 02:5x builder: item 3 (freezes) committed as 18fb1a5 (stage-2/server.py only). Builder's own checks: 201 body; idempotent replay; 422 bad day ordering; 404 other team and unknown deployment; ops 201; plan day 13 skips d1 and keeps d2; day 16 includes d1 again. Harness not run by builder. Awaiting checker verdict on 18fb1a5.
