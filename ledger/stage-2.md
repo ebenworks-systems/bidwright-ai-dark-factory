@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (items 1 to 4 passed; item 5 next) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | building (items 1 to 5 passed; item 6 dashboard next) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -40,3 +40,5 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - 03:1x builder: item 4 fix committed as a793956 (stage-2/server.py only): choose_upgrades picks the oldest non-yanked closing release per deployment; weight only orders candidates. Builder's checks on the checker fixture: slots 1, 2, 3, 5 as expected; yank, freeze, ecosystem regressions. Harness not run. Awaiting checker verdict on a793956.
 - 03:2x checker: item 4 PASS on a793956 (clean archive). Harness s2-04c: 11 passed, 1 failed (dashboard, later item). Checker's checks 98 passed, 1 skipped, covering the slot fixture and items 1-3 regressions. Item 4 accepted.
 - planner: item 5 (starting policy, POST /plans with the exposure policy and no yanked release) to be handed to builder next.
+- 03:4x checker: item 5 PASS on 52e3765 (server.py identical to a793956). Harness s2-05: 11 passed, 1 failed (dashboard, later item). Checker's checks 101 passed, 1 skipped. Item 5 accepted.
+- planner: item 6 (dashboard) is the next hand-off to builder.
