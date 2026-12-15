@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (items 1 and 2 passed; item 3 at 18fb1a5 awaiting checker) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | building (items 1 to 3 passed; item 4 out) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -33,3 +33,5 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - 02:4x checker: item 2 PASS on 12b6379 (clean archive). Shipped harness s2-02: 9 passed, 3 failed (slot-sharing plan check, freezes 404, dashboard; later items). Checker's own checks 81 passed, 1 skipped. Item 2 accepted.
 - planner: item 3 (freezes, POST /freezes and frozen days in plans) handed to builder with the Freezes section and the Plans rule pasted.
 - 02:5x builder: item 3 (freezes) committed as 18fb1a5 (stage-2/server.py only). Builder's own checks: 201 body; idempotent replay; 422 bad day ordering; 404 other team and unknown deployment; ops 201; plan day 13 skips d1 and keeps d2; day 16 includes d1 again. Harness not run by builder. Awaiting checker verdict on 18fb1a5.
+- 02:5x checker: item 3 PASS on 18fb1a5 (clean archive). Shipped harness s2-03: 10 passed, 2 failed (plan slot sharing, dashboard; later items). Checker's own checks 95 passed, 1 skipped. Item 3 accepted.
+- planner: item 4 (plan slot counting) handed to builder with the Plans section pasted.
