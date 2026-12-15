@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (items 1 to 3 passed; item 4 at 913d63e FAILED, fix in progress) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | building (items 1 to 3 passed; item 4 fix at a793956 awaiting checker) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -37,3 +37,4 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - planner: item 4 (plan slot counting) handed to builder with the Plans section pasted.
 - 03:0x builder: item 4 (slot counting) committed as 913d63e (stage-2/server.py only). Builder's own in-process checks for slots 5, 2, 1, 0; yank, freeze and ecosystem 422 regressions. Harness not run. Open question answered by planner: at slots 2, heron 2.0 (one slot) and heron 2.1 (second slot) both fit; the item 4 hand-off line that excluded 2.1 was wrong. No code change. Awaiting checker verdict on 913d63e.
 - 03:1x checker: item 4 FAIL on 913d63e. Shipped harness s2-04: 11 passed, 1 failed (dashboard, later item). Slot fixture: at slots 1 and 2 plan picks heron 2.1 on d1-d4 instead of heron 2.0 on d1-d3 (and 2.1 on d4 at slots 2). Cause: choose_upgrades picks by weight before version; spec picks the oldest released version that closes the exposure. Sent back to builder for a fix.
+- 03:1x builder: item 4 fix committed as a793956 (stage-2/server.py only): choose_upgrades picks the oldest non-yanked closing release per deployment; weight only orders candidates. Builder's checks on the checker fixture: slots 1, 2, 3, 5 as expected; yank, freeze, ecosystem regressions. Harness not run. Awaiting checker verdict on a793956.
