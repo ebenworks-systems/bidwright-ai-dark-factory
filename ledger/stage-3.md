@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1 to 4 passed at c4ccebc; items 5, 6 own checks next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1 to 4 passed at c4ccebc; item 5 at 8915990 checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -41,3 +41,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: item 4 at c4ccebc (tip) to checker. Item 5 (import) and items 6 and 7 wait.
 - 05:3x checker: item 4 (as_of) at c4ccebc PASS. Shipped harness s3-04-1797362815: stage 1 pass, stage 2 pass, stage 3 pass (6 passed), stage 4 fail (expected, later stage). Must-pass tests all pass. Checker's 21 own as_of checks pass (run3.txt). Item 4 accepted. Stage-3 gate passes at harness level.
 - planner: items 5 (import of a stage-2 export) and 6 (starting policy) are not built yet. Correction: no hand-off for them was sent before this entry. Item 5 is the next hand-off to builder on c4ccebc; item 6 follows its verdict; item 7 is the release item.
+- 05:4x builder: item 5 (import) committed as 8915990 on c4ccebc (stage-3/server.py only). Stage-2 export normalised: releases get requires []; highest recorded day is an as_of floor (earlier = 422); idempotency store imported unchanged. Builder's checks with a real stage-2 export: import 204, summary day 4, exploited true, as_of 3 gives 422, as_of 4 works, pre-export idempotent replays identical, requires []. Harness not run.
+- planner: item 5 at 8915990 (tip) to checker. Item 6 (starting policy) follows the verdict; item 7 is the release item.
