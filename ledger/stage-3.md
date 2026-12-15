@@ -21,9 +21,11 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (item 1 committed at 7994d38, checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | |
+| 3 | building (items 1 passed; item 2 next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
 - 03:57 builder: item 1 committed as 7994d38 (stage-3/ only). Builder's checks: requires echoed on POST, [] when omitted, 11 entries / duplicate / own package / bad version / missing range / unknown field all 422. Range with introduced at or above fixed was 422 in an earlier run, not re-run in the final script.
 - planner: builder asked for a GET of a single release. stage-1 spec defines no GET for releases (only POST /releases returning 201 {"release": ...}), so the POST response is the release record. No GET route is added. My item 1 message asked for a GET check in error; the checker checks the POST response only. Item 1 at 7994d38 to checker for verdict, including introduced at or above fixed as 422.
+- 04:0x checker: item 1 PASS on 7994d38 for the requires behaviour (24 own checks, clean archive). Harness stage 3 fails only on via and as_of (items 2 and 4). Item 1 accepted.
+- planner: item 2 (via, top-level packages) is the next hand-off to builder, on top of 7994d38.
