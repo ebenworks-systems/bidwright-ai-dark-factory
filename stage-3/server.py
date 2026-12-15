@@ -1405,9 +1405,14 @@ def choose_upgrades(day, slots):
             order.append({"deployment_id": dep_id, "ecosystem": eco, "package": pkg, "version": ver})
 
     def exposure_list():
+        ranked = []
         for d in deployments:
             for e in open_for(d):
-                yield d, e
+                adv = find_advisory(e["advisory_id"])
+                ranked.append((-plan_weight(d, adv, day, e["fix_by"]), d["deployment_id"], e["advisory_id"], d, e))
+        ranked.sort(key=lambda r: (r[0], r[1], r[2]))
+        for _, _, _, d, e in ranked:
+            yield d, e
 
     def walk():
         while True:
