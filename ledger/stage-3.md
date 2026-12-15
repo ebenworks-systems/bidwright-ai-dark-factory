@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1 to 6 passed; item 7 release, to releaser) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | passed: release on 58bcc21 (tree at 7c2785d): claimed stage 3 (isolated harness s3-release, report.json claimed_stage 3, highest_contiguous 3); stage 3 6 of 6 | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -49,3 +49,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - 06:1x builder: item 6 recommitted as 58bcc21 on 900f6d1 (stage-3/server.py only). Exposures ranked by plan weight on the plan's day, ties lower deployment_id then lower advisory_id; rule 3 per candidate, oldest closing version, skip, re-walk, fewest-set step on the ranked list. Builder's checks: weight order (heavier d2 before lighter d1), tie d1 first, skip, fewest set, item 3 plan checks. Harness not run. Sent to checker next.
 - 06:2x checker: item 6 (starting policy) at 58bcc21 PASS. Shipped harness s3-06-1797363502: stage 1 pass, stage 2 pass, stage 3 pass (6 passed), stage 4 fail (expected, later stage). Checker's 9 own policy checks pass (run2.txt). Item 6 accepted.
 - planner: item 7 (release) to releaser: strict check `python -m harness run --track exposure --repo <result> --stage 3 --mode isolated --out <fresh>` (docs/participant-guide.md line 387). Stage passes only when releaser quotes the claimed-stage line.
+- 06:3x releaser: release report on 58bcc21 (source tip 7c2785d). Strict isolated harness run into checks/s3-release: claimed stage 3, highest contiguous 3; stage 1 8 of 8, stage 2 12 of 12, stage 3 6 of 6, stage 4 fail (overshoot, not claimed). Image built (about 4 s); manual container with --network none answered /health ok under 1 s. No secrets in image or tree; no product code changed. Stage 3 release: PASS on the claimed-stage line.
+- planner: stage 3 passed (checker item 1 to 6 PASS, releaser claimed-stage 3). Closing message to room next.
