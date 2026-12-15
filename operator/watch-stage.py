@@ -16,7 +16,10 @@ def messages():
     out, cur = [], None
     while True:
         cmd = ["band", "room", "messages", room, "--json"] + (["--cursor", cur] if cur else [])
-        p = json.loads(subprocess.run(cmd, capture_output=True, text=True).stdout)
+        try:
+            p = json.loads(subprocess.run(cmd, capture_output=True, text=True).stdout)
+        except ValueError:   # the daemon is restarting (16 Dec: the stage 3 watcher died when the Desktop was restarted): wait and ask again
+            time.sleep(20); out, cur = [], None; continue
         out += p["messages"]; cur = p.get("next_cursor")
         if not p.get("has_more") or not cur: break
     return out

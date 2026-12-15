@@ -48,7 +48,11 @@ Check the stage with the event's harness, from the working folder, with the Pyth
 
   . .venv/bin/activate && python -m harness run --track exposure --repo $RES --stage $N --out $WS/band-work/checks/s$N-01
 
-Use a new --out folder for each run (s$N-02, s$N-03 and so on). The final check of the stage is the same command with --mode isolated. Its last lines say which stage the folder claims: you want "claimed stage: $N". Run one check at a time, since parallel checks overload the machine and time out.
+Use a new --out folder for each run (s$N-02, s$N-03 and so on). The final check of the stage is the same command with --mode isolated added, for example:
+
+  . .venv/bin/activate && python -m harness run --track exposure --repo $RES --stage $N --mode isolated --out $WS/band-work/checks/s$N-final
+
+Its last lines say which stage the folder claims: you want "claimed stage: $N". Run one check at a time, since parallel checks overload the machine and time out.
 
 Hand the builder one small work item at a time: a part of the stage that can be written, run and committed in one turn. Hand over the next item when the last one is committed and checked.
 
