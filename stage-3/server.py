@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -66,7 +67,21 @@ def load_state():
         return empty_state()
 
 
+FLEET_KEYS = ("deployments", "advisories", "releases", "exposures")
+
+
+def record_history(state):
+    fleet = json.loads(json.dumps({k: state.get(k, []) for k in FLEET_KEYS}))
+    history = state.setdefault("history", [])
+    entry = {"day": state["day"], "fleet": fleet}
+    if history and history[-1]["day"] == state["day"]:
+        history[-1] = entry
+    else:
+        history.append(entry)
+
+
 def save_state(state):
+    record_history(state)
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = STATE_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
@@ -86,6 +101,7 @@ STATE.setdefault("retired_tokens", [])
 STATE.setdefault("idempotency", {})
 STATE.setdefault("exposures", [])
 STATE.setdefault("freezes", [])
+STATE.setdefault("history", [])
 
 
 def is_int(value):
@@ -562,7 +578,8 @@ def validate_export(body):
 
 def handle_export(handler):
     with LOCK:
-        return 200, json.loads(json.dumps(STATE))
+        exported = {k: v for k, v in STATE.items() if k != "history"}
+        return 200, json.loads(json.dumps(exported))
 
 
 def plainify_packages(node):
@@ -936,9 +953,16 @@ def handle_get_deployment(handler, deployment_id):
     caller = authenticate(handler.headers)
     require_kind(caller, ("team", "ops"))
     path_id(deployment_id)
+    params = parse_qs(urlsplit(handler.path).query, keep_blank_values=True)
+    as_of = as_of_param(params)
     with LOCK:
-        d = visible_deployment(caller, deployment_id)
-        return 200, {"deployment": deployment_view(d)}
+        check_as_of(as_of)
+        if as_of is None:
+            d = visible_deployment(caller, deployment_id)
+            return 200, {"deployment": deployment_view(d)}
+        with as_of_view(as_of):
+            d = visible_deployment(caller, deployment_id)
+            return 200, {"deployment": deployment_view(d)}
 
 
 def handle_change(handler, deployment_id):
@@ -1088,9 +1112,49 @@ def exposure_view(e, day):
         "via": via,
         "opened_day": e["opened_day"],
         "fix_by": e["fix_by"],
-        "exploited": adv["exploited_day"] is not None,
+        "exploited": adv["exploited_day"] is not None and adv["exploited_day"] <= day,
         "overdue": day > e["fix_by"],
     }
+
+
+def fleet_as_of(day):
+    entry = None
+    for h in STATE.get("history", []):
+        if h["day"] > day:
+            break
+        entry = h
+    view = {"day": day, "freezes": [], "plans": [], "callers": [], "teams": [], "scans": [], "retired_tokens": []}
+    if entry is None:
+        for k in FLEET_KEYS:
+            view[k] = []
+    else:
+        view.update(json.loads(json.dumps(entry["fleet"])))
+    return view
+
+
+@contextmanager
+def as_of_view(day):
+    global STATE
+    saved = STATE
+    STATE = fleet_as_of(day)
+    try:
+        yield
+    finally:
+        STATE = saved
+
+
+def as_of_param(params):
+    text = single_query(params, "as_of")
+    if text is None:
+        return None
+    if not re.fullmatch(r"[0-9]{1,9}", text):
+        raise invalid("as_of must be an integer day")
+    return int(text)
+
+
+def check_as_of(value):
+    if value is not None and value > STATE["day"]:
+        raise invalid("as_of is later than the highest accepted day")
 
 
 def single_query(params, name):
@@ -1124,63 +1188,82 @@ def handle_exposures(handler):
         if len(pieces) != 2 or not all(ID_RE.match(p) for p in pieces):
             raise invalid("after must be <deployment_id>/<advisory_id>")
         after = (pieces[0], pieces[1])
+    as_of = as_of_param(params)
     with LOCK:
-        if deployment_id is not None:
-            if not ID_RE.match(deployment_id):
-                raise ApiError(404, "not_found", "unknown deployment")
-            visible_deployment(caller, deployment_id)
-        rows = []
-        for e in STATE["exposures"]:
-            d = find_deployment(e["deployment_id"])
-            if caller["kind"] == "team" and d["team_id"] != caller["team_id"]:
-                continue
-            if deployment_id is not None and e["deployment_id"] != deployment_id:
-                continue
-            if ecosystem is not None and find_advisory(e["advisory_id"])["ecosystem"] != ecosystem:
-                continue
-            if after is not None and (e["deployment_id"], e["advisory_id"]) <= after:
-                continue
-            rows.append(e)
-        rows.sort(key=lambda e: (e["deployment_id"], e["advisory_id"]))
-        page = rows[:limit]
-        day = STATE["day"]
-        return 200, {
-            "exposures": [exposure_view(e, day) for e in page],
-            "has_more": len(rows) > limit,
-        }
+        check_as_of(as_of)
+        if as_of is None:
+            return exposures_page(caller, deployment_id, ecosystem, after, limit)
+        with as_of_view(as_of):
+            return exposures_page(caller, deployment_id, ecosystem, after, limit)
+
+
+def exposures_page(caller, deployment_id, ecosystem, after, limit):
+    if deployment_id is not None:
+        if not ID_RE.match(deployment_id):
+            raise ApiError(404, "not_found", "unknown deployment")
+        visible_deployment(caller, deployment_id)
+    rows = []
+    for e in STATE["exposures"]:
+        d = find_deployment(e["deployment_id"])
+        if caller["kind"] == "team" and d["team_id"] != caller["team_id"]:
+            continue
+        if deployment_id is not None and e["deployment_id"] != deployment_id:
+            continue
+        if ecosystem is not None and find_advisory(e["advisory_id"])["ecosystem"] != ecosystem:
+            continue
+        if after is not None and (e["deployment_id"], e["advisory_id"]) <= after:
+            continue
+        rows.append(e)
+    rows.sort(key=lambda e: (e["deployment_id"], e["advisory_id"]))
+    page = rows[:limit]
+    day = STATE["day"]
+    return 200, {
+        "exposures": [exposure_view(e, day) for e in page],
+        "has_more": len(rows) > limit,
+    }
 
 
 def handle_summary(handler):
     caller = authenticate(handler.headers)
     require_kind(caller, ("ops",))
+    params = parse_qs(urlsplit(handler.path).query, keep_blank_values=True)
+    as_of = as_of_param(params)
     with LOCK:
-        day = STATE["day"]
-        open_count = 0
-        overdue = 0
-        exploited_open = 0
-        risk = 0
-        for e in STATE["exposures"]:
-            d = find_deployment(e["deployment_id"])
-            adv = find_advisory(e["advisory_id"])
-            open_count += 1
-            is_overdue = day > e["fix_by"]
-            exploited = adv["exploited_day"] is not None
-            overdue += 1 if is_overdue else 0
-            exploited_open += 1 if exploited else 0
-            weight = (
-                d["criticality"]
-                * adv["severity"]
-                * (10 if exploited and adv["exploited_day"] <= day else 1)
-                * (5 if is_overdue else 1)
-            )
-            risk += weight
-        return 200, {
-            "day": day,
-            "open_exposures": open_count,
-            "overdue": overdue,
-            "exploited_open": exploited_open,
-            "risk": risk,
-        }
+        check_as_of(as_of)
+        if as_of is None:
+            return summary_view()
+        with as_of_view(as_of):
+            return summary_view()
+
+
+def summary_view():
+    day = STATE["day"]
+    open_count = 0
+    overdue = 0
+    exploited_open = 0
+    risk = 0
+    for e in STATE["exposures"]:
+        d = find_deployment(e["deployment_id"])
+        adv = find_advisory(e["advisory_id"])
+        open_count += 1
+        is_overdue = day > e["fix_by"]
+        exploited = adv["exploited_day"] is not None
+        overdue += 1 if is_overdue else 0
+        exploited_open += 1 if exploited else 0
+        weight = (
+            d["criticality"]
+            * adv["severity"]
+            * (10 if exploited and adv["exploited_day"] <= day else 1)
+            * (5 if is_overdue else 1)
+        )
+        risk += weight
+    return 200, {
+        "day": day,
+        "open_exposures": open_count,
+        "overdue": overdue,
+        "exploited_open": exploited_open,
+        "risk": risk,
+    }
 
 
 def plan_weight(d, adv, day, fix_by):
