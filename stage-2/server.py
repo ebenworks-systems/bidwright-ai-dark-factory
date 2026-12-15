@@ -1154,10 +1154,27 @@ def choose_upgrades(day, slots):
             if best is not None:
                 candidates.append((best[0][0], d["deployment_id"], ecosystem, package, best[1]))
     candidates.sort(key=lambda c: (c[0], c[1], c[2], c[3]))
-    return [
-        {"deployment_id": dep, "ecosystem": eco, "package": pkg, "version": ver}
-        for _, dep, eco, pkg, ver in candidates[:slots]
-    ]
+    chosen = []
+    groups = []
+    for _, dep, eco, pkg, ver in candidates:
+        if eco == "plain":
+            joins = None
+        else:
+            joins = next(
+                (
+                    g
+                    for g in groups
+                    if g["ecosystem"] == eco and g["package"] == pkg and compare_versions(eco, g["version"], ver) == 0
+                ),
+                None,
+            )
+        if joins is None:
+            if len(groups) >= slots:
+                continue
+            joins = {"ecosystem": eco, "package": pkg, "version": ver}
+            groups.append(joins)
+        chosen.append({"deployment_id": dep, "ecosystem": eco, "package": pkg, "version": ver})
+    return chosen
 
 
 def handle_plan(handler):
