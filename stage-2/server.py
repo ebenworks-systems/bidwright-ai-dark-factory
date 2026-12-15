@@ -51,6 +51,7 @@ def empty_state():
         "scans": [],
         "exposures": [],
         "plans": [],
+        "freezes": [],
         "retired_tokens": [],
         "idempotency": {},
     }
@@ -83,6 +84,7 @@ STATE = load_state()
 STATE.setdefault("retired_tokens", [])
 STATE.setdefault("idempotency", {})
 STATE.setdefault("exposures", [])
+STATE.setdefault("freezes", [])
 
 
 def is_int(value):
@@ -531,7 +533,7 @@ def handle_reset(handler):
     return 204, None
 
 
-LIST_KEYS = ("teams", "deployments", "callers", "releases", "advisories", "scans", "exposures", "plans", "retired_tokens")
+LIST_KEYS = ("teams", "deployments", "callers", "releases", "advisories", "scans", "exposures", "plans", "freezes", "retired_tokens")
 
 
 def validate_export(body):
@@ -1100,12 +1102,21 @@ def plan_weight(d, adv, day, fix_by):
     )
 
 
+def frozen_on(d, day):
+    for f in STATE["freezes"]:
+        if f["deployment_id"] == d["deployment_id"] and f["from"] <= day <= f["until"]:
+            return True
+    return False
+
+
 def choose_upgrades(day, slots):
     if slots == 0:
         return []
     candidates = []
     for d in sorted(STATE["deployments"], key=lambda x: x["deployment_id"]):
         if day % 7 not in d["windows"]:
+            continue
+        if frozen_on(d, day):
             continue
         for running in sorted(d["packages"], key=lambda p: p["package"]):
             package = running["package"]
@@ -1174,6 +1185,33 @@ def handle_plan(handler):
     return idempotent(handler, caller, "/plans", body, produce)
 
 
+def handle_freezes(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("team", "ops"))
+    body = read_json(handler)
+    check_keys(body, ["deployment_id", "from", "until", "day"], "freeze")
+    deployment_id = check_id(body["deployment_id"], "deployment_id")
+    day = check_day(body["day"])
+    start = check_day(body["from"])
+    until = check_day(body["until"])
+    if start < day:
+        raise invalid("from must be at least day")
+    if until < start:
+        raise invalid("until must be at least from")
+
+    def produce():
+        with LOCK:
+            check_stale(day)
+            d = visible_deployment(caller, deployment_id)
+            STATE["day"] = day
+            freeze = {"deployment_id": d["deployment_id"], "from": start, "until": until, "day": day}
+            STATE["freezes"].append(freeze)
+            save_state(STATE)
+            return 201, {"freeze": dict(freeze)}
+
+    return idempotent(handler, caller, "/freezes", body, produce)
+
+
 ROUTES = {
     ("POST", "/plans"): handle_plan,
     ("GET", "/exposures"): handle_exposures,
@@ -1184,6 +1222,7 @@ ROUTES = {
     ("POST", "/tokens"): handle_tokens,
     ("POST", "/releases"): handle_releases,
     ("POST", "/yanks"): handle_yanks,
+    ("POST", "/freezes"): handle_freezes,
     ("POST", "/advisories"): handle_advisories,
     ("GET", "/advisories/{id}"): handle_get_advisory,
     ("POST", "/advisories/{id}/exploited"): handle_advisory_exploited,
