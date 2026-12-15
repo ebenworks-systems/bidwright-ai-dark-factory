@@ -564,8 +564,29 @@ def handle_export(handler):
         return 200, json.loads(json.dumps(STATE))
 
 
+def plainify_packages(node):
+    if isinstance(node, list):
+        for item in node:
+            plainify_packages(item)
+    elif isinstance(node, dict):
+        if "package" in node and "ecosystem" not in node:
+            node["ecosystem"] = "plain"
+        for value in node.values():
+            plainify_packages(value)
+
+
+def normalize_stage1_export(body):
+    if not isinstance(body, dict):
+        return body
+    for key in LIST_KEYS:
+        body.setdefault(key, [])
+        plainify_packages(body[key])
+    body.setdefault("idempotency", {})
+    return body
+
+
 def handle_import(handler):
-    body = validate_export(read_json(handler))
+    body = validate_export(normalize_stage1_export(read_json(handler)))
     with LOCK:
         STATE.clear()
         STATE.update(json.loads(json.dumps(body)))
