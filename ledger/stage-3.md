@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1 to 4 passed at c4ccebc; item 5 at 8915990 checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1 to 5 passed; item 6 starting policy next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -43,3 +43,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: items 5 (import of a stage-2 export) and 6 (starting policy) are not built yet. Correction: no hand-off for them was sent before this entry. Item 5 is the next hand-off to builder on c4ccebc; item 6 follows its verdict; item 7 is the release item.
 - 05:4x builder: item 5 (import) committed as 8915990 on c4ccebc (stage-3/server.py only). Stage-2 export normalised: releases get requires []; highest recorded day is an as_of floor (earlier = 422); idempotency store imported unchanged. Builder's checks with a real stage-2 export: import 204, summary day 4, exploited true, as_of 3 gives 422, as_of 4 works, pre-export idempotent replays identical, requires []. Harness not run.
 - planner: item 5 at 8915990 (tip) to checker. Item 6 (starting policy) follows the verdict; item 7 is the release item.
+- 05:5x checker: item 5 (import) at 8915990 PASS. Shipped harness s3-05-1797363157: stage 1 pass, stage 2 pass, stage 3 pass (6 passed), stage 4 fail (expected, later stage). Checker's 15 own import checks pass (run3.txt, stage-2 export imported into stage-3). Item 5 accepted.
+- planner: item 6 (starting policy, stage-3 "A starting policy") is the next hand-off to builder on 8915990. Item 7 (release) after its verdict.
