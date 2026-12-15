@@ -1,4 +1,5 @@
 import hmac
+import itertools
 import json
 import os
 import re
@@ -1199,72 +1200,180 @@ def frozen_on(d, day):
     return False
 
 
+def running_state(d):
+    return {(p["ecosystem"], p["package"]): p["version"] for p in d["packages"]}
+
+
+def release_for(ecosystem, package, version):
+    for rel in STATE["releases"]:
+        if rel["ecosystem"] == ecosystem and rel["package"] == package and compare_versions(ecosystem, rel["version"], version) == 0:
+            return rel
+    return None
+
+
+def rule3_holds(d, upgrades):
+    state = running_state(d)
+    state.update(upgrades)
+    for (eco, pkg), ver in upgrades.items():
+        rel = release_for(eco, pkg, ver)
+        if rel is None:
+            return False
+        for req in rel["requires"]:
+            key = (eco, req["package"])
+            if key in state and not in_ranges(eco, state[key], [req["range"]]):
+                return False
+    for (eco, pkg), ver in upgrades.items():
+        for (other_eco, other_pkg), other_ver in state.items():
+            if other_eco != eco:
+                continue
+            rel = release_for(other_eco, other_pkg, other_ver)
+            if rel is None:
+                continue
+            for req in rel["requires"]:
+                if req["package"] == pkg and not in_ranges(eco, ver, [req["range"]]):
+                    return False
+    return True
+
+
+def open_for(d):
+    return [e for e in STATE["exposures"] if e["deployment_id"] == d["deployment_id"]]
+
+
+def closed_by(d, upgrades):
+    state = running_state(d)
+    state.update(upgrades)
+    closed = set()
+    for e in open_for(d):
+        adv = find_advisory(e["advisory_id"])
+        key = (adv["ecosystem"], adv["package"])
+        if key in state and not in_ranges(adv["ecosystem"], state[key], adv["ranges"]):
+            closed.add(e["advisory_id"])
+    return closed
+
+
+def targets_for(d, eco, pkg, current):
+    out = []
+    for rel in STATE["releases"]:
+        if rel["ecosystem"] != eco or rel["package"] != pkg or rel.get("yanked_day") is not None:
+            continue
+        if compare_versions(eco, rel["version"], current) > 0:
+            out.append(rel["version"])
+    out.sort(key=lambda v: version_key(eco, parse_version(eco, v)))
+    return out
+
+
+def plan_cost(chosen):
+    groups = set()
+    taken = 0
+    for dep_id, up in chosen.items():
+        for (eco, pkg), ver in up.items():
+            if eco == "plain":
+                taken += 1
+            else:
+                groups.add((eco, pkg, ver))
+    return taken + len(groups)
+
+
 def choose_upgrades(day, slots):
     if slots == 0:
         return []
-    candidates = []
-    for d in sorted(STATE["deployments"], key=lambda x: x["deployment_id"]):
-        if day % 7 not in d["windows"]:
-            continue
-        if frozen_on(d, day):
-            continue
-        for running in sorted(d["packages"], key=lambda p: p["package"]):
-            package = running["package"]
-            ecosystem = running["ecosystem"]
-            current = running["version"]
-            open_here = []
-            for e in STATE["exposures"]:
-                if e["deployment_id"] != d["deployment_id"]:
-                    continue
-                adv = find_advisory(e["advisory_id"])
-                if adv["ecosystem"] == ecosystem and adv["package"] == package:
-                    open_here.append((adv, e["fix_by"]))
-            if not open_here:
-                continue
+    deployments = [
+        d
+        for d in sorted(STATE["deployments"], key=lambda x: x["deployment_id"])
+        if day % 7 in d["windows"] and not frozen_on(d, day)
+    ]
+    by_id = {d["deployment_id"]: d for d in deployments}
+    chosen = {d["deployment_id"]: {} for d in deployments}
+    order = []
+
+    def apply(dep_id, upgrades):
+        for (eco, pkg), ver in upgrades.items():
+            chosen[dep_id][(eco, pkg)] = ver
+            order.append({"deployment_id": dep_id, "ecosystem": eco, "package": pkg, "version": ver})
+
+    def weight_closed(d, closed):
+        total = 0
+        for adv_id in closed:
+            e = next(x for x in open_for(d) if x["advisory_id"] == adv_id)
+            total += plan_weight(d, find_advisory(adv_id), day, e["fix_by"])
+        return total
+
+    def walk():
+        while True:
             best = None
-            for rel in STATE["releases"]:
-                if rel["ecosystem"] != ecosystem or rel["package"] != package:
-                    continue
-                target = rel["version"]
-                if rel.get("yanked_day") is not None:
-                    continue
-                if compare_versions(ecosystem, target, current) <= 0:
-                    continue
-                closed = [
-                    (adv, fix_by)
-                    for adv, fix_by in open_here
-                    if not in_ranges(ecosystem, target, adv["ranges"])
-                ]
-                if not closed:
-                    continue
-                key = version_key(ecosystem, parse_version(ecosystem, target))
-                if best is None or key < best[0]:
-                    best = (key, rel["version"], closed)
+            for dep_id, d in by_id.items():
+                up = chosen[dep_id]
+                state = running_state(d)
+                for (eco, pkg), cur in sorted(state.items()):
+                    if (eco, pkg) in up:
+                        continue
+                    own = [e for e in open_for(d) if find_advisory(e["advisory_id"])["ecosystem"] == eco and find_advisory(e["advisory_id"])["package"] == pkg]
+                    if not own:
+                        continue
+                    for target in targets_for(d, eco, pkg, cur):
+                        trial = dict(up)
+                        trial[(eco, pkg)] = target
+                        closed_now = closed_by(d, trial) - closed_by(d, up)
+                        if not closed_now:
+                            continue
+                        if not rule3_holds(d, trial):
+                            continue
+                        staged = {k: dict(v) for k, v in chosen.items()}
+                        staged[dep_id] = trial
+                        if plan_cost(staged) > slots:
+                            break
+                        cand = (-weight_closed(d, closed_now), dep_id, eco, pkg, target)
+                        if best is None or cand < best[0]:
+                            best = (cand, dep_id, {(eco, pkg): target})
+                        break
+            if best is None:
+                return
+            apply(best[1], best[2])
+
+    def fewest_set():
+        exposures = []
+        for d in deployments:
+            for e in open_for(d):
+                adv = find_advisory(e["advisory_id"])
+                exposures.append((-plan_weight(d, adv, day, e["fix_by"]), d["deployment_id"], e["advisory_id"]))
+        exposures.sort()
+        for _, dep_id, adv_id in exposures:
+            d = by_id[dep_id]
+            up = chosen[dep_id]
+            state = running_state(d)
+            pkgs = [(k, targets_for(d, k[0], k[1], v)) for k, v in sorted(state.items()) if k not in up]
+            pkgs = [(k, ts) for k, ts in pkgs if ts]
+            best = None
+            for size in range(1, len(pkgs) + 1):
+                for combo in itertools.combinations(pkgs, size):
+                    for picks in itertools.product(*[ts for _, ts in combo]):
+                        trial_add = {k: picks[i] for i, (k, _) in enumerate(combo)}
+                        trial = dict(up)
+                        trial.update(trial_add)
+                        if adv_id not in closed_by(d, trial):
+                            continue
+                        if adv_id in closed_by(d, up):
+                            continue
+                        if not rule3_holds(d, trial):
+                            continue
+                        staged = {k: dict(v) for k, v in chosen.items()}
+                        staged[dep_id] = trial
+                        cost = plan_cost(staged)
+                        if cost > slots:
+                            continue
+                        cand = (size, cost, sorted(trial_add.items()))
+                        if best is None or cand < best[0]:
+                            best = (cand, trial_add)
             if best is not None:
-                score = sum(plan_weight(d, adv, day, fix_by) for adv, fix_by in best[2])
-                candidates.append((-score, d["deployment_id"], ecosystem, package, best[1]))
-    candidates.sort(key=lambda c: (c[0], c[1], c[2], c[3]))
-    chosen = []
-    groups = []
-    for _, dep, eco, pkg, ver in candidates:
-        if eco == "plain":
-            joins = None
-        else:
-            joins = next(
-                (
-                    g
-                    for g in groups
-                    if g["ecosystem"] == eco and g["package"] == pkg and compare_versions(eco, g["version"], ver) == 0
-                ),
-                None,
-            )
-        if joins is None:
-            if len(groups) >= slots:
-                continue
-            joins = {"ecosystem": eco, "package": pkg, "version": ver}
-            groups.append(joins)
-        chosen.append({"deployment_id": dep, "ecosystem": eco, "package": pkg, "version": ver})
-    return chosen
+                apply(dep_id, best[1])
+                return True
+        return False
+
+    while True:
+        walk()
+        if not fewest_set():
+            break
+    return order
 
 
 def handle_plan(handler):
