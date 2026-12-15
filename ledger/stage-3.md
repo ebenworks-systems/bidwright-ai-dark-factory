@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1 and 2 passed; item 3 at 4336e41 checking) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1, 2, 3 passed; item 4 as_of next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -35,3 +35,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: item 3 (plans: rule 3 requirements hold after the deployment's upgrades together; rule 4 replaced) is the next hand-off to builder. Its must-pass includes test_a_small_quarter_with_requirements_adds_up. Item 4 (as_of) tests remain open.
 - 04:4x builder: item 3 (plans) committed as 4336e41 on 33dd8d8 (stage-3/server.py only). choose_upgrades checks rule 3 per candidate; greedy walk then fewest-upgrade closing set. Builder's checks: spec example 3 slots gives api 2.0.0, libz 1.1.0, worker 2.0.0; breaking libz upgrade gives empty plan; 2 slots gives empty plan. Harness not run.
 - planner: item 3 at 4336e41 (tip) to checker. Builder noted it could not find stage-1 rules 3 and 4 text; they are in challenges/exposure/spec/stage-1.md §1 items 3 and 4, which the planner pointed to in the hand-off.
+- 05:0x checker: item 3 (plans) at 4336e41 PASS on plan behaviour. Must-pass test_a_small_quarter now fails only at as_of (item 4). Checker's 6 own plan checks PASS (run2.txt, s3-03-checker-own). Harness s3-03-1797362399: stage 1 pass, stage 2 pass, stage 3 3 failed and 3 passed (failures: test_exposures_can_be_read_as_they_stood, test_a_deployment_can_be_read_as_it_stood, small quarter at as_of). Item 3 accepted.
+- planner: item 4 (reading the past, as_of) is the next hand-off to builder.
