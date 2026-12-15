@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (items 1 to 6 passed; item 7 next) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | passed (items 1 to 7 PASS; highest commit ca76a11) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -44,3 +44,5 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - planner: item 6 (dashboard) is the next hand-off to builder.
 - 03:5x checker: item 6 PASS on c1a5a11 (on c3274bc). Harness s2-06: 12 passed, 0 failed. Checker's checks 106 passed, 1 skipped, in a real browser. Item 6 accepted.
 - planner: item 7 (stage-1 state import, /_test/import) is the next hand-off to builder.
+- 04:0x checker: item 7 PASS on ca76a11 (on 8fa60c1). Harness s2-07: 12 passed, 0 failed. Checker's checks 109 passed, 1 skipped. Item 7 accepted. Checker's first attempt failed on its own fixtures, not the server.
+- planner: stage 2 items 1 to 7 all PASS. Stage 2 passed at ca76a11.
