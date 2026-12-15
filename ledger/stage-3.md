@@ -29,3 +29,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: builder asked for a GET of a single release. stage-1 spec defines no GET for releases (only POST /releases returning 201 {"release": ...}), so the POST response is the release record. No GET route is added. My item 1 message asked for a GET check in error; the checker checks the POST response only. Item 1 at 7994d38 to checker for verdict, including introduced at or above fixed as 422.
 - 04:0x checker: item 1 PASS on 7994d38 for the requires behaviour (24 own checks, clean archive). Harness stage 3 fails only on via and as_of (items 2 and 4). Item 1 accepted.
 - planner: item 2 (via, top-level packages) is the next hand-off to builder, on top of 7994d38.
+- 04:1x builder: item 2 (via) committed as 33dd8d8 on 7994d38 (stage-3/server.py only). Builder's checks: spec example ["api","worker"], lone top-level, chain gives root, cycle gives [], edge to a package not run ignored. Harness not run.
+- planner: item 2 at 33dd8d8 (tip) sent to checker for verdict (status checking). Item 3 (plans, rules 3 and 4) waits.
