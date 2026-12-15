@@ -21,7 +21,9 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building | 2026-12-16 02:05 +09:00 | | | item 1 next |
+| 2 | checking | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 committed, awaiting checker verdict |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
+- 02:11 builder: item 1 (ecosystems) committed as f98f40e (stage-2/ only: server.py, Dockerfile, RUN.md, .gitignore). Builder's own checks: health, plain path, wren/heron/crane accept and keep ecosystem, 422s, ordering examples, GET /exposures ecosystem filter. Harness not run by builder.
+- 02:12 planner: item 1 at f98f40e to checker for verdict (status checking). Items 2 to 7 wait.
