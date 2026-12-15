@@ -73,7 +73,8 @@ FLEET_KEYS = ("deployments", "advisories", "releases", "exposures")
 def record_history(state):
     fleet = json.loads(json.dumps({k: state.get(k, []) for k in FLEET_KEYS}))
     history = state.setdefault("history", [])
-    entry = {"day": state["day"], "fleet": fleet}
+    floor = history[-1].get("floor", 0) if history else 0
+    entry = {"day": state["day"], "floor": floor, "fleet": fleet}
     if history and history[-1]["day"] == state["day"]:
         history[-1] = entry
     else:
@@ -593,21 +594,45 @@ def plainify_packages(node):
             plainify_packages(value)
 
 
+def recorded_days(node, found):
+    if isinstance(node, list):
+        for item in node:
+            recorded_days(item, found)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if (key == "day" or key.endswith("_day")) and isinstance(value, int) and not isinstance(value, bool):
+                found.append(value)
+            else:
+                recorded_days(value, found)
+    return found
+
+
 def normalize_stage1_export(body):
     if not isinstance(body, dict):
         return body
     for key in LIST_KEYS:
         body.setdefault(key, [])
         plainify_packages(body[key])
+    for release in body.get("releases", []):
+        if isinstance(release, dict):
+            release.setdefault("requires", [])
     body.setdefault("idempotency", {})
     return body
 
 
 def handle_import(handler):
     body = validate_export(normalize_stage1_export(read_json(handler)))
+    floor = max(recorded_days(body, [body["day"]]))
     with LOCK:
         STATE.clear()
         STATE.update(json.loads(json.dumps(body)))
+        STATE["history"] = [
+            {
+                "day": body["day"],
+                "floor": floor,
+                "fleet": json.loads(json.dumps({k: body.get(k, []) for k in FLEET_KEYS})),
+            }
+        ]
         save_state(STATE)
     return 204, None
 
@@ -1153,8 +1178,13 @@ def as_of_param(params):
 
 
 def check_as_of(value):
-    if value is not None and value > STATE["day"]:
+    if value is None:
+        return
+    if value > STATE["day"]:
         raise invalid("as_of is later than the highest accepted day")
+    history = STATE.get("history", [])
+    if history and value < history[-1].get("floor", 0):
+        raise invalid("as_of is earlier than the highest day of the imported document")
 
 
 def single_query(params, name):
