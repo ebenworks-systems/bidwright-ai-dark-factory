@@ -21,7 +21,7 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 3 | building (items 1 passed; item 2 next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
+| 3 | building (items 1 and 2 passed; item 3 next) | 2026-12-16 03:50 +09:00 | | 7994d38 (item 1) | item 1 PASS on 7994d38: checker's 24 own checks (checks/s3-checker-own/check_requires.py, run1.txt); harness s3-01-1797361250 stage 1 pass, stage 2 pass, stage 3 4 failed (via and as_of, later items) |
 
 ## Log
 - 03:50 planner: stage-3/ created from stage-2/ (nested .git removed). Ledger written. Item 1 to builder next.
@@ -31,3 +31,5 @@ Stage 2: complete and final at ca76a11; stage-2/ not modified.
 - planner: item 2 (via, top-level packages) is the next hand-off to builder, on top of 7994d38.
 - 04:1x builder: item 2 (via) committed as 33dd8d8 on 7994d38 (stage-3/server.py only). Builder's checks: spec example ["api","worker"], lone top-level, chain gives root, cycle gives [], edge to a package not run ignored. Harness not run.
 - planner: item 2 at 33dd8d8 (tip) sent to checker for verdict (status checking). Item 3 (plans, rules 3 and 4) waits.
+- 04:2x checker: item 2 (via) at 33dd8d8: via test PASS, checker's 6 own via checks PASS, stage-2 harness PASS. Harness stage 3 fails test_a_small_quarter_with_requirements_adds_up: plan upgrades libz to 1.2.0 while api 1.0.0 requires libz in [1.0.0, 1.2.0), breaking api's requirement. That is rule 3 of Plans (item 3), not via. Item 2 accepted on the via behaviour.
+- planner: item 3 (plans: rule 3 requirements hold after the deployment's upgrades together; rule 4 replaced) is the next hand-off to builder. Its must-pass includes test_a_small_quarter_with_requirements_adds_up. Item 4 (as_of) tests remain open.
