@@ -651,12 +651,57 @@ def handle_releases(handler):
                 ) == 0:
                     raise ApiError(409, "already_released", "package and version are already released")
             STATE["day"] = day
-            release = {"ecosystem": ecosystem, "package": package, "version": body["version"], "day": day}
+            release = {
+                "ecosystem": ecosystem,
+                "package": package,
+                "version": body["version"],
+                "day": day,
+                "yanked_day": None,
+            }
             STATE["releases"].append(release)
             save_state(STATE)
-            return 201, {"release": dict(release)}
+            return 201, {"release": {k: release[k] for k in ("ecosystem", "package", "version", "day")}}
 
     return idempotent(handler, caller, "/releases", body, produce)
+
+
+def handle_yanks(handler):
+    caller = authenticate(handler.headers)
+    require_kind(caller, ("feed",))
+    body = read_json(handler)
+    check_keys_optional(body, ["package", "version", "day"], ["ecosystem"], "yank")
+    ecosystem = check_ecosystem_value(body)
+    package = check_package(body["package"])
+    check_version(ecosystem, body["version"])
+    day = check_day(body["day"])
+
+    def produce():
+        with LOCK:
+            check_stale(day)
+            release = None
+            for r in STATE["releases"]:
+                if (r["ecosystem"], r["package"]) == (ecosystem, package) and compare_versions(
+                    ecosystem, r["version"], body["version"]
+                ) == 0:
+                    release = r
+                    break
+            if release is None:
+                raise ApiError(409, "unknown_release", "package and version are not released")
+            if release.get("yanked_day") is not None:
+                raise ApiError(409, "already_yanked", "release is already yanked")
+            STATE["day"] = day
+            release["yanked_day"] = day
+            save_state(STATE)
+            return 200, {
+                "yank": {
+                    "ecosystem": release["ecosystem"],
+                    "package": release["package"],
+                    "version": release["version"],
+                    "day": day,
+                }
+            }
+
+    return idempotent(handler, caller, "/yanks", body, produce)
 
 
 def handle_advisories(handler):
@@ -1080,6 +1125,8 @@ def choose_upgrades(day, slots):
                 if rel["ecosystem"] != ecosystem or rel["package"] != package:
                     continue
                 target = rel["version"]
+                if rel.get("yanked_day") is not None:
+                    continue
                 if compare_versions(ecosystem, target, current) <= 0:
                     continue
                 closed = [
@@ -1136,6 +1183,7 @@ ROUTES = {
     ("POST", "/_test/import"): handle_import,
     ("POST", "/tokens"): handle_tokens,
     ("POST", "/releases"): handle_releases,
+    ("POST", "/yanks"): handle_yanks,
     ("POST", "/advisories"): handle_advisories,
     ("GET", "/advisories/{id}"): handle_get_advisory,
     ("POST", "/advisories/{id}/exploited"): handle_advisory_exploited,
