@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (item 1 passed; item 2 of 7 out) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | building (item 1 passed; item 2 at 12b6379 awaiting checker) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -29,3 +29,4 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - 02:12 planner: item 1 at f98f40e to checker for verdict (status checking). Items 2 to 7 wait.
 - 02:2x checker: item 1 PASS on f98f40e (clean archive). Shipped harness s2-01: 8 passed, 4 failed (yanks 404, freezes 404, dashboard, plan slot sharing; all later items). Checker's own item-1 checks 34 passed, 1 skipped; kept at /tmp/opencode/s2-checks, not committed. Item 1 accepted.
 - planner: item 2 (yanks, POST /yanks, plan excludes yanked releases) handed to builder with the Yanked releases section and the Versions rules pasted. Idempotency-Key handling to mirror the existing stage-2/server.py routes rather than reopening the stage-1 specification.
+- 02:3x builder: item 2 (yanks) committed as 12b6379 (stage-2/server.py only). Builder's own checks: heron 2.0.0 names 2.0; repeat 409 already_yanked; idempotent replay; 409 unknown_release; 422 unknown ecosystem; plan skips yanked 2.0 and chooses 2.1; scan may report yanked release. Harness not run by builder. Awaiting checker verdict on 12b6379.
