@@ -21,7 +21,7 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 ## Stage status
 | Stage | Status | Started | Ended | Commit | Evidence |
 |---|---|---|---|---|---|
-| 2 | building (items 1 to 5 passed; item 6 dashboard next) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
+| 2 | building (items 1 to 6 passed; item 7 next) | 2026-12-16 02:05 +09:00 | | f98f40e (item 1) | item 1 PASS on f98f40e, harness s2-01 8 of 12 (remaining failures are later items) |
 
 ## Log
 - 02:05 planner: stage-2/ created from stage-1/ (nested .git removed). Work item 1 to be handed to builder with the full stage specification pasted.
@@ -42,3 +42,5 @@ Stage 1: complete and final per the job; stage-1/ not modified.
 - planner: item 5 (starting policy, POST /plans with the exposure policy and no yanked release) to be handed to builder next.
 - 03:4x checker: item 5 PASS on 52e3765 (server.py identical to a793956). Harness s2-05: 11 passed, 1 failed (dashboard, later item). Checker's checks 101 passed, 1 skipped. Item 5 accepted.
 - planner: item 6 (dashboard) is the next hand-off to builder.
+- 03:5x checker: item 6 PASS on c1a5a11 (on c3274bc). Harness s2-06: 12 passed, 0 failed. Checker's checks 106 passed, 1 skipped, in a real browser. Item 6 accepted.
+- planner: item 7 (stage-1 state import, /_test/import) is the next hand-off to builder.
